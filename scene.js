@@ -311,6 +311,9 @@ export function createHall(canvas) {
   const people = [new Person({ shirt: '#e9e4d8', vest: '#23364f', pants: '#2b2a2e', hair: '#17110e' }), new Person({ shirt: '#b13a2a', pants: '#3d4654', hair: '#2a1a12', butt: '#5a1c18' })];
   const boss = new Person({ shirt: '#7c8a5c', vest: '#5d4630', pants: '#444', hair: '#6d6964', noCue: true }); boss.x = 4.35; boss.y = -4.6; boss.yaw = Math.PI;
   const rider = new Person({ shirt: '#f4f2ea', pants: '#26374f', hair: '#c9291f', noCue: true, helmet: true, box: true }); rider.x = -3; rider.y = -6; rider.yaw = Math.PI / 2; rider.root.visible = false;
+  // 리플레이에서 친 사람 대신 움직이는 배우. 처음 볼 때 만든다
+  const looks = [{ shirt: '#e9e4d8', vest: '#23364f', pants: '#2b2a2e', hair: '#17110e' }, { shirt: '#b13a2a', pants: '#3d4654', hair: '#2a1a12', butt: '#5a1c18' }], actors = [];
+  function actor(i) { if (!actors[i]) { actors[i] = new Person(looks[i]); scene.add(actors[i].root); } return actors[i]; }
   people.forEach(p => scene.add(p.root)); scene.add(boss.root, rider.root);
   const board = new Board(); scene.add(board.group);
 
@@ -354,6 +357,9 @@ export function createHall(canvas) {
       } else if (!sinks.some(s => s.m === m)) m.visible = false;
     }
   }
+  // 리플레이용으로 공들의 자리와 방향을 적어 두고 다시 놓는다
+  function snap() { return [...balls].map(([id, m]) => ({ id, on: m.visible, p: m.position.clone(), q: m.quaternion.clone() })); }
+  function unsnap(a, b, k) { a.forEach((o, i) => { const m = balls.get(o.id), n = b[i]; if (!m) return; m.visible = o.on; m.position.lerpVectors(o.p, n.p, k); m.quaternion.slerpQuaternions(o.q, n.q, k); }); }
   function sink(b, p) { sinks.push({ m: balls.get(b.id), vx: b.vx * 0.4, vz: -b.vy * 0.4, vy: 0, t: 0, p }); }
 
   // 연기
@@ -395,12 +401,12 @@ export function createHall(canvas) {
       const o = puffs[i]; o.t += dt; const k = o.t / o.life; o.s.position.addScaledVector(o.v, dt); o.v.multiplyScalar(1 - dt * 0.9); o.v.y += dt * 0.03; o.s.scale.setScalar(o.size + k * 0.3); o.s.material.opacity = 0.28 * (1 - k);
       if (k >= 1) { scene.remove(o.s); o.s.material.dispose(); puffs.splice(i, 1); }
     }
-    for (const p of [...people, boss, rider]) if (p !== rider || p.root.visible) p.update(dt); // 안 보일 때도 자세는 이어 간다
+    for (const p of [...people, boss, rider, ...actors.filter(a => a?.root.visible)]) if (p !== rider || p.root.visible) p.update(dt); // 안 보일 때도 자세는 이어 간다
     board.update(dt);
     if (room) { const d = new Date(), s = d.getSeconds(), m = d.getMinutes() + s / 60, [a, b, c] = room.userData.clock; a.rotation.z = -(d.getHours() % 12 + m / 60) * Math.PI / 6; b.rotation.z = -m * Math.PI / 30; c.rotation.z = -s * Math.PI / 30; }
   }
   return {
-    T, scene, camera, renderer, people, boss, rider, board, setGame, placeBalls, sink, sinking: () => sinks.length > 0, puff, serve, eat, sticks, clearFood, resize, pickTable, screen, update,
+    T, scene, camera, renderer, people, boss, rider, board, setGame, placeBalls, snap, unsnap, actor, sink, sinking: () => sinks.length > 0, puff, serve, eat, sticks, clearFood, resize, pickTable, screen, update,
     ribbon: (i, pts, w) => ribbon(ribbons[i], pts, w), color: (i, c) => ribbons[i].material.color.set(c),
     ghost(p, r) { ghost.visible = !!p; if (p) { ghost.position.set(p[0], BED + 0.0016, -p[1]); ghost.scale.setScalar(r); } },
     mark(b, r) { mark.visible = !!b; if (b) { mark.position.set(b.x, BED + 0.0018, -b.y); mark.scale.setScalar(r); } },

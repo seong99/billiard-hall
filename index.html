@@ -29,6 +29,8 @@ button.main{background:#b7430c;border-color:#e98042;font-weight:700}
 #msg:empty{display:none}
 #low{display:grid;gap:8px;padding:0 10px 12px;width:100%;max-width:980px;margin:0 auto}
 #chatList{position:absolute;right:10px;top:calc(62px + env(safe-area-inset-top));width:min(330px,calc(100% - 20px));display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;z-index:2}#chatList button{background:#4a2c17}
+#play.rep #low,#play.rep #tools,#play.rep #chatList,#play.rep #stick{display:none}#replay.star{border-color:#ffc98a;color:#ffd9a8}
+#rep{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:baseline;gap:12px;white-space:nowrap;padding:9px 16px;background:#1d120ce0;text-align:center;z-index:2;max-width:calc(100% - 20px)}#rep b{font:400 24px/1.1 "Do Hyeon","Malgun Gothic",sans-serif}#rep span{color:#ffc98a;font-weight:700;width:44px}#rep small{color:var(--soft)}
 #genList{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}#genList button{background:#4a2c17}.say.boss{background:#ffe9b0}.say.boss::after{border-top-color:#ffe9b0}
 #acts{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
 #stroke{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;gap:10px;align-items:center;background:#1d120cd0;border-radius:8px;padding:8px 10px}
@@ -84,7 +86,7 @@ dialog li{margin-bottom:7px}dialog ol{padding-left:22px;margin:0 0 14px}dialog p
   <div id="low">
     <p id="msg" aria-live="polite"></p>
     <div id="genList" hidden></div>
-    <div id="acts"><button id="stance" class="main">자세 잡기</button><button id="stand">일어나기</button><button id="chalk">초크 칠하기</button><button id="gen">겐세이 넣기</button><button id="eat">먹기</button><button id="rise">일어나기</button><button id="undo">되돌리기</button></div>
+    <div id="acts"><button id="stance" class="main">자세 잡기</button><button id="stand">일어나기</button><button id="chalk">초크 칠하기</button><button id="gen">겐세이 넣기</button><button id="eat">먹기</button><button id="rise">일어나기</button><button id="undo">되돌리기</button><button id="replay">다시 보기</button></div>
     <div id="stroke">
       <canvas id="tip" role="img" aria-label="당점. 수구에서 칠 자리를 누른다"></canvas>
       <canvas id="lift" role="slider" tabindex="0" aria-label="큐 뒤를 든 각도" aria-valuemin="0" aria-valuemax="83"></canvas>
@@ -93,6 +95,7 @@ dialog li{margin-bottom:7px}dialog ol{padding-left:22px;margin:0 0 14px}dialog p
     </div>
   </div>
 </div>
+<button id="rep" hidden><b id="repText"></b><span id="repSpeed"></span><small>누르면 그만 봅니다</small></button>
 <dialog id="start">
   <h1>우리동네 당구장</h1>
   <fieldset><legend>종목</legend><div class="pick"><label><input type="radio" name="game" value="sagu" checked><span>4구</span></label><label><input type="radio" name="game" value="pool"><span>포켓볼 8볼</span></label></div></fieldset>
@@ -130,7 +133,7 @@ dialog li{margin-bottom:7px}dialog ol{padding-left:22px;margin:0 0 14px}dialog p
   <li>상대가 칠 때 겐세이를 한 차례에 두 번 넣을 수 있습니다. 종류를 골라 넣고, 안 통할 때도 있습니다.</li>
 <li>짜장면을 시키면 배달원이 가져옵니다. 소파에 앉아 먹다가 내 차례가 되면 일어나세요. 너무 늦게 먹으면 면이 붑니다.</li>
 </ol><div class="go"><button class="main" data-close>닫기</button></div></dialog>
-<dialog id="over"><h2 id="overT"></h2><p id="overP"></p><div class="go"><button class="main" id="again">한 판 더</button><button id="home">처음으로</button></div></dialog>
+<dialog id="over"><h2 id="overT"></h2><p id="overP"></p><div class="go"><button class="main" id="again">한 판 더</button><button id="overRep">마지막 공 다시 보기</button><button id="home">처음으로</button></div></dialog>
 <div id="load"><h1>우리동네 당구장</h1><p id="loadP">당구대를 닦고 있습니다</p></div>
 <script type="module" src="game.js"></script>
 </body>

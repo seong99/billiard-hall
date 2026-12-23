@@ -20,7 +20,7 @@ try { Object.assign(prefs, JSON.parse(localStorage.getItem('hall-prefs'))); } ca
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 저장이 막힌 브라우저 */ } };
 
 const hall = createHall($('view')), { T, camera, people, boss, rider } = hall;
-let wall = 0, g = null, phase = 'idle', view = 'me', token = 0, shot = null, legal = null, clock = 0, lastPlan = null, history = [];
+let rec = null, replay = null, wall = 0, g = null, phase = 'idle', view = 'me', token = 0, shot = null, legal = null, clock = 0, lastPlan = null, history = [];
 const A = { phi: 0, lift: 0, a: 0, b: 0, power: 0, pull: 0.03, head: 0.35 };
 const look = { yaw: Math.PI / 2, pitch: -0.42, hand: false };
 const chalk = [1, 1], names = ['나', '컴퓨터'];
@@ -30,7 +30,7 @@ let hit = null, near = null; // hit 은 친 직후 큐를 뻗는 동작, near �
 const vmax = () => g.game === 'sagu' ? 5.6 : 7;
 const seat = () => g?.mode === 'online' ? net.seat : g?.mode === 'two' ? g.turn : 0;
 const mine = () => !!g && g.winner === null && (g.mode === 'solo' || g.mode === 'two' || g.turn === seat()) && (g.mode !== 'online' || !!net?.other);
-const canAct = () => mine() && ['walk', 'goto', 'aim'].includes(phase);
+const canAct = () => !replay && mine() && ['walk', 'goto', 'aim'].includes(phase);
 const limitNow = () => 0.34 + 0.24 * chalk[g ? g.turn : 0];
 const swayPhi = () => sway > 0 ? Math.sin(performance.now() / 95) * swayPow * Math.min(1, sway) : 0;
 const curTheta = () => Math.max(A.lift, minElevation(table(g), g.balls, cueBall(g), A.phi, A.b));
@@ -156,6 +156,7 @@ function shoot() {
   release(p, A.pull);
 }
 async function release(p, pull) {
+  stopReplay(); rec = { t: 0, by: g.turn, frames: [], ev: [], game: g.game };
   const id = ++token; phase = 'stroke'; lastPlan = p; ui();
   const man = people[g.turn], cue = cueBall(g), ms = clamp(pull / Math.max(0.6, p.V) * 1000, 45, 260), t0 = performance.now();
   for (;;) {
@@ -169,7 +170,10 @@ async function release(p, pull) {
   phase = 'roll'; clock = 0; setPower(0); look.hand = false; ui();
 }
 function roll(dt) {
-  const t = table(g), log = record(shot, cueId(g), (kind, v, b, p) => { snd.play(kind, v); if (kind === 'pocket') hall.sink(b, p); });
+  const t = table(g), log = record(shot, cueId(g), (kind, v, b, p) => {
+    snd.play(kind, v); rec?.ev.push({ t: rec.t, kind, v }); if (kind === 'pocket') { hall.sink(b, p); if (rec && b.id !== 0) { rec.hit = rec.t; rec.who = b.id; } }
+    if (rec && kind === 'ball') { rec.first ??= rec.t; if (g.game === 'sagu' && !rec.hit && shot.seq.includes(2) && shot.seq.includes(3)) rec.hit = rec.t; }
+  });
   // 화면이 느리거나 다른 탭에 가 있던 사이에 상대 쪽 결과가 먼저 왔으면 끝까지 바로 굴린다
   clock = pendingState && g.mode === 'online' && g.turn !== net?.seat ? 40 : Math.min(clock + Math.max(dt, rawDt), 0.6);
   let moving = true;
@@ -177,14 +181,61 @@ function roll(dt) {
   hall.placeBalls(g.balls, dt);
   if (!moving && !hall.sinking()) settle();
 }
+// ---------- 리플레이 ----------
+// 볼 만한 순간과 자막을 정한다
+function tagShot() {
+  if (!rec) return; const r = rec, slip = lastPlan?.miss, reds = shot.seq.includes(2) && shot.seq.includes(3), rails = g.game === 'sagu' && reds ? shot.seq.slice(0, Math.max(shot.seq.indexOf(2), shot.seq.indexOf(3))).filter(v => v === 'r').length : 0, pots = shot.potted.filter(v => v !== 0);
+  const mm = g.game === 'sagu' && !reds && near !== null && near < 0.03 ? Math.max(1, Math.round(near * 1000)) : 0;
+  r.key = slip ? r.struck : r.hit ?? (mm ? r.close : null) ?? r.first ?? r.struck; r.end = r.t;
+  r.text = slip ? '삑사리' : shot.out.length ? '공이 나갔습니다' : reds && g.game === 'sagu' ? (rails ? `쿠션 ${rails}번 돌아서 성공` : '두 개 다 맞혔습니다') : mm ? `${mm}mm 차이` : pots.length ? `${pots.join('번, ')}번 들어감` : '';
+  r.star = slip || shot.out.length > 0 || (mm && mm <= 12) || rails >= 3 || pots.length > 1; r.done = true;
+}
+function record3d(dt) {
+  if (!rec || rec.done || (phase !== 'stroke' && phase !== 'roll') || rec.frames.length > 2400) return;
+  rec.t += dt; const p = people[rec.by]; if (phase === 'roll') rec.struck ??= rec.t;
+  rec.frames.push({ t: rec.t, balls: hall.snap(), man: { x: p.x, y: p.y, yaw: p.yaw, aim: p.aim } });
+}
+function startReplay() {
+  if (!rec?.done || replay || rec.frames.length < 3 || phase === 'stroke' || phase === 'roll') return;
+  if (charge || A.power) { charge = false; setPower(0); }
+  const man = hall.actor(rec.by), a = rec.frames[0], id = rec.text === '삑사리' ? cueId({ ...g, turn: rec.by }) : rec.who ?? cueId({ ...g, turn: rec.by }), at = t => { const f = rec.frames.find(f => f.t >= t) || rec.frames.at(-1); return f.balls.find(b => b.id === id).p; };
+  // 주인공 공이 달리는 방향의 옆에서 찍는다. 두 쪽 가운데 당구대 바깥에 가까운 쪽
+  const k = at(rec.key), from = at(Math.max(rec.t0 ?? 0, rec.key - 0.25)), dir = k.clone().sub(from).setY(0); if (dir.length() < 0.01) dir.set(Math.cos(a.man.yaw), 0, -Math.sin(a.man.yaw)); dir.normalize();
+  const side = new T.Vector3(-dir.z, 0, dir.x); if (side.dot(k) < 0) side.negate();
+  Object.assign(man, { lean: 1, sitting: false, act: null, smoke: false, bowl: null, mood: 'plain' }); man.root.visible = true; man.show('full');
+  replay = { t: Math.max(0, rec.key - 2.6), i: 0, ev: 0, stop: Math.min(rec.end, rec.key + 1.1), key: k.clone(), side, dir, man, id, hold: 0 };
+  replay.ev = rec.ev.findIndex(e => e.t >= replay.t); if (replay.ev < 0) replay.ev = rec.ev.length;
+  $('play').classList.add('rep'); $('repText').textContent = rec.text || '다시 보기'; $('rep').hidden = false; hall.roof(true); snap = true; ui();
+}
+function stopReplay() {
+  if (!replay) return; replay.man.root.visible = false; replay.man.aim = null; replay = null;
+  $('play').classList.remove('rep'); $('rep').hidden = true; hall.roof(view === 'me'); if (g) hall.placeBalls(g.balls); snap = true; ui();
+}
+function runReplay(dt) {
+  const r = replay, near = Math.abs(r.t - rec.key), speed = near < 0.35 ? 0.16 : near < 0.7 ? 0.45 : 1; r.t += dt * speed;
+  if (r.t >= r.stop) { r.t = r.stop; r.hold += dt; if (r.hold > 0.9) { stopReplay(); return; } }
+  while (rec.ev[r.ev] && rec.ev[r.ev].t <= r.t) { const e = rec.ev[r.ev++]; snd.play(e.kind, e.v); }
+  const F = rec.frames; while (r.i < F.length - 2 && F[r.i + 1].t <= r.t) r.i++;
+  const a = F[r.i], b = F[r.i + 1], k = clamp((r.t - a.t) / Math.max(1e-4, b.t - a.t), 0, 1);
+  hall.unsnap(a.balls, b.balls, k); Object.assign(r.man, { x: a.man.x, y: a.man.y, yaw: a.man.yaw, aim: a.man.aim, lookAt: a.balls.find(o => o.id === r.id).p }); if (a.man.aim) r.man.lean = 1;
+  $('repSpeed').textContent = speed < 1 ? '느리게' : '';
+}
+function replayCamera(dt) {
+  const r = replay, c = rec.frames[r.i].balls.find(o => o.id === r.id).p, near = clamp(1 - Math.abs(r.t - rec.key) / 1.6, 0, 1), k = near * near * (3 - 2 * near), wide = innerWidth < innerHeight ? 1.45 : 1;
+  const focus = c.clone().lerp(r.key, 0.35 + 0.6 * k), e = r.key.clone().addScaledVector(r.side, lerp(1.35, 0.52, k) * wide).addScaledVector(r.dir, lerp(0.5, 0.22, k)).setY(BED + lerp(0.85, 0.24, k) * wide);
+  const s = snap ? 1 : 1 - Math.exp(-dt * 5); eye.lerp(e, s); at.lerp(focus, s); snap = false; camera.up.set(0, 1, 0);
+  const fov = innerWidth < innerHeight ? 62 : 46; if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); } if (camera.view?.enabled) camera.clearViewOffset(); lifted = 0;
+  camera.position.copy(eye); camera.lookAt(at);
+}
+
 // 하나를 맞힌 뒤 남은 빨간 공을 얼마나 아깝게 비껴갔는지
 function closest(t) {
   if (g.game !== 'sagu') return;
   const hits = shot.seq.filter(v => v === 2 || v === 3); if (!hits.length || hits.includes(2) && hits.includes(3)) return;
-  const c = cueBall(g), o = g.balls.find(b => b.id === (hits[0] === 2 ? 3 : 2)), d = Math.hypot(c.x - o.x, c.y - o.y) - 2 * t.R; if (c.on && o.on && (near === null || d < near)) near = d;
+  const c = cueBall(g), o = g.balls.find(b => b.id === (hits[0] === 2 ? 3 : 2)), d = Math.hypot(c.x - o.x, c.y - o.y) - 2 * t.R; if (c.on && o.on && (near === null || d < near)) { near = d; if (rec) rec.close = rec.t; }
 }
 function settle() {
-  const by = g.turn;
+  const by = g.turn; tagShot();
   if (g.mode === 'online' && by !== net.seat) { phase = 'sync'; ui(); takePending(); return; }
   const before = g.mode === 'solo' ? '' : names[by] + ': ', r = judge(g, shot, legal);
   let note = '';
@@ -252,7 +303,7 @@ function finish() {
 // ---------- 컴퓨터 ----------
 async function aiTurn() {
   const id = token, gone = () => id !== token, man = people[1];
-  await wait(500); if (gone()) return;
+  await wait(500); while (replay) await wait(120); if (gone()) return;
   const eating = man.sitting; if (eating) bubble(1, pickOne(SAY.leaveFood)); else if (Math.random() < 0.6) { man.do('chalk', 1.7); snd.play('chalk'); }
   if (g.inHand && !g.isBreak) { Object.assign(cueBall(g), aiPlace(g)); hall.placeBalls(g.balls); }
   let last = performance.now();
@@ -269,6 +320,7 @@ async function aiTurn() {
     man.yaw = p.phi; man.aim = cuePose(cue, { ...p, phi: p.phi + off * (1 - k) ** 2 + wob }, 0.09 + Math.sin(t / 210) * 0.07);
     await wait(12); if (gone()) return;
   }
+  while (replay) await wait(120); if (gone()) return;
   release(spoil(g, prefs.level, p, aiShake), 0.05 + p.V * 0.035);
 }
 
@@ -377,6 +429,7 @@ function ui() {
   $('rise').hidden = !free || !me.sitting || !dish;
   $('cam').textContent = view === 'me' ? '위에서 보기' : '내 눈으로 보기';
   $('stick').hidden = !(coarse && view === 'me' && ['walk', 'ai', 'wait', 'roll', 'sync'].includes(phase));
+  $('replay').hidden = !rec?.done || !!replay || !['walk', 'aim', 'ai', 'wait', 'over'].includes(phase); $('replay').textContent = rec?.star ? `${rec.text} 다시 보기` : '다시 보기'; $('replay').classList.toggle('star', !!rec?.star);
   if (!A.power) setPower(0);
   drawTip(); drawLift();
 }
@@ -402,7 +455,7 @@ function drawLift() {
 // 조준선은 실제 물리로 미리 굴려 본 길이다. 그래서 맛세이면 휘어 보인다
 let guideKey = '';
 function drawGuide() {
-  const show = phase === 'aim' && mine() && prefs.guide !== 'none';
+  const show = !replay && phase === 'aim' && mine() && prefs.guide !== 'none';
   const key = show ? [A.phi.toFixed(4), swayPhi().toFixed(4), curTheta().toFixed(3), A.a.toFixed(3), A.b.toFixed(3), A.power.toFixed(2), prefs.guide, cueBall(g).x, cueBall(g).y].join() : 'off';
   if (key === guideKey) return; guideKey = key;
   if (!show) { [0, 1, 2].forEach(i => hall.ribbon(i, [])); hall.ghost(null); return; }
@@ -427,6 +480,7 @@ function drawGuide() {
 // ---------- 카메라 ----------
 const eye = new T.Vector3(0, 1.7, 3), at = new T.Vector3(0, 0.8, 0); let snap = true, lifted = 0, lowH = 200;
 function moveCamera(dt) {
+  if (replay) return replayCamera(dt);
   const W = innerWidth, H = innerHeight, tall = W < H; let e, l;
   camera.up.set(0, 1, 0);
   let fov = tall ? 74 : 56;
@@ -473,15 +527,15 @@ let seeAt = 0; const seeWant = new Map();
 function seeThrough(dt) {
   const now = performance.now(), s = seat();
   if (now > seeAt) { // 매 장면 다 재지 않고 1초에 열 번쯤만 잰다
-    seeAt = now + 90; const list = g.balls.filter(b => b.on).map(b => pos(b.x, b.y, b.z));
-    cast.forEach((p, i) => {
-      if (!p.root.visible) { p.near = false; seeWant.set(p, 1); return; }
-      const own = i === s && view === 'me', near = !own && view === 'me' && Math.hypot(p.x - camera.position.x, -p.y - camera.position.z) < 0.75;
+    seeAt = now + 90; const list = replay ? [at] : g.balls.filter(b => b.on).map(b => pos(b.x, b.y, b.z));
+    [...cast, replay?.man].forEach((p, i) => {
+      if (!p) return; if (!p.root.visible) { p.near = false; seeWant.set(p, 1); return; }
+      const own = !replay && i === s && view === 'me', near = !own && view === 'me' && Math.hypot(p.x - camera.position.x, -p.y - camera.position.z) < 0.75;
       const hides = p.sitting && own ? false : blocks(p.bones(own ? 'arms' : view === 'top'), list);
       p.near = near; seeWant.set(p, near ? 0.12 : hides ? (own ? 0.3 : 0.2) : 1);
     });
   }
-  cast.forEach(p => p.fade(seeWant.get(p) ?? 1, dt));
+  [...cast, replay?.man].forEach(p => p?.fade(seeWant.get(p) ?? 1, dt));
 }
 
 // ---------- 매 장면 ----------
@@ -514,13 +568,14 @@ function frame(now) {
     }
     if (hit) { hit.t += dt; const k = Math.min(1, hit.t / 0.09); hit.man.aim = cuePose(hit.at, hit.p, -Math.min(0.13, 0.03 + hit.p.V * 0.02) * Math.sin(k * Math.PI / 2) * (hit.p.theta > 0.5 ? 0.15 : 1)); if (hit.t > 0.55) { hit.man.aim = null; hit = null; faceTable(true); } }
     if (phase === 'roll') roll(dt); else hall.placeBalls(g.balls);
+    record3d(dt); if (replay) runReplay(dt);
     people.forEach((p, i) => { p.lookAt = p.aim ? pos(cueBall(g).x + Math.cos(p.yaw), cueBall(g).y + Math.sin(p.yaw), 0.02) : i !== s && !walks[i] ? (p.act?.kind === 'peek' ? camera.position : pos(cueBall(g).x, cueBall(g).y, 0.03)) : i === s && view === 'me' && !walks[i] ? at : null; });
     boss.lookAt = phase === 'roll' ? pos(cueBall(g).x, cueBall(g).y, 0.03) : rider.root.visible ? rider.headPos : people[g.turn].headPos; eatTick(dt, now);
     smokeTick(dt, now); runRider(dt); drawGuide(); if (net && now - poseAt > 70) { poseAt = now; sendPose(); }
     hall.mark(canAct() && phase !== 'aim' ? cueBall(g) : null, table(g).R);
   }
   moveCamera(dt);
-  if (g) { const s = seat(); people.forEach((p, i) => p.show(g.mode === 'solo' && i === 1 ? 'none' : g.mode === 'online' && i !== s && !net.other ? 'none' : view === 'me' && i === s ? (p.aim ? (p.lean > 0.6 ? 'arms' : 'none') : p.sitting ? 'arms' : !walks[i] && p.move < 0.3 && p.lean < 0.1 && Math.abs(turnTo(look.yaw, p.yaw)) < 0.5 && (p.act?.kind === 'chalk' || (p.smoke && !p.act)) ? 'stand' : 'none') : 'full')); }
+  if (g) { const s = seat(); people.forEach((p, i) => p.show(replay || g.mode === 'solo' && i === 1 ? 'none' : g.mode === 'online' && i !== s && !net.other ? 'none' : view === 'me' && i === s ? (p.aim ? (p.lean > 0.6 ? 'arms' : 'none') : p.sitting ? 'arms' : !walks[i] && p.move < 0.3 && p.lean < 0.1 && Math.abs(turnTo(look.yaw, p.yaw)) < 0.5 && (p.act?.kind === 'chalk' || (p.smoke && !p.act)) ? 'stand' : 'none') : 'full')); }
   if (g) seeThrough(dt);
   if (hall.board.live) drawScore();
   hall.update(dt); placeBubbles(now); hall.render();
@@ -713,7 +768,7 @@ function showStart() {
 }
 function begin() {
   names.splice(0, 2, ...(g.mode === 'ai' ? ['나', '컴퓨터'] : g.mode === 'two' ? ['1번 선수', '2번 선수'] : g.mode === 'solo' ? ['나', ''] : names));
-  history = []; clearTable(); chalk.fill(1); hit = null; phase = 'walk'; snap = true;
+  stopReplay(); rec = null; history = []; clearTable(); chalk.fill(1); hit = null; phase = 'walk'; snap = true;
   $('start').close(); $('over').close(); $('play').hidden = false; view = 'me';
   hall.setGame(g.game, g.balls); hall.roof(true);
   const a = people[0], b = people[1]; [a.x, a.y] = [-PX - 0.25, -0.45]; [b.x, b.y] = g.mode === 'online' ? [PX + 0.25, 0.45] : [-0.6, PY + 0.45];
@@ -758,6 +813,7 @@ $('stance').addEventListener('click', () => { // 서 있는 자리에서 수구�
 $('stand').addEventListener('click', standUp); $('gen').addEventListener('click', () => { $('genList').hidden = !$('genList').hidden; }); $('genList').addEventListener('click', e => { const k = e.target.dataset.gen; if (k) gensei(+k); }); $('eat').addEventListener('click', eatButton); $('rise').addEventListener('click', leaveSeat);
 $('chalk').addEventListener('click', () => { chalk[g.turn] = 1; snd.play('chalk'); if (!people[seat()].sitting) people[seat()].do('chalk', 1.7); if (phase === 'walk') { look.hand = false; look.goal = { yaw: look.yaw, pitch: -0.45 }; } ui(); });
 $('undo').addEventListener('click', () => { const s = history.pop(); if (!s) return; $('over').close(); token++; g = JSON.parse(s).g; hit = null; nextTurn('한 번 되돌렸습니다'); });
+$('replay').addEventListener('click', startReplay); $('rep').addEventListener('click', stopReplay); $('overRep').addEventListener('click', () => { $('over').close(); startReplay(); });
 $('cam').addEventListener('click', () => { view = view === 'me' ? 'top' : 'me'; if (g) hall.roof(view === 'me'); snap = true; ui(); });
 
 // ---------- 화면을 눌러 조작하기 ----------
@@ -766,7 +822,7 @@ const ballAt = (x, y, r, only) => { let best = null, d = r; for (const b of g.ba
 const aimAt = (x, y) => { const c = cueBall(g); if (Math.hypot(x - c.x, y - c.y) > 0.02) return Math.atan2(y - c.y, x - c.x); return null; };
 document.addEventListener('gesturestart', e => e.preventDefault());
 cv.addEventListener('pointerdown', e => {
-  snd.wake(); $('chatList').hidden = true; if (!g || (drag && !e.isPrimary)) return; cv.focus({ preventScroll: true }); cv.setPointerCapture(e.pointerId);
+  snd.wake(); $('chatList').hidden = true; if (!g || (drag && !e.isPrimary)) return; if (replay) { stopReplay(); return; } cv.focus({ preventScroll: true }); cv.setPointerCapture(e.pointerId);
   drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, moved: false, kind: 'look' };
   if (canAct() && g.inHand && ballAt(e.clientX, e.clientY, 36, 0)) drag.kind = 'cue'; else if (view === 'top') drag.kind = 'top';
 });
@@ -811,10 +867,11 @@ for (const [id, d] of [['left', 1], ['right', -1]]) {
 addEventListener('keydown', e => {
   if (!g || document.querySelector('dialog[open]') || (e.target.tagName === 'BUTTON' && (e.code === 'Space' || e.code === 'Enter'))) return;
   if (e.target === $('lift') || e.target === $('power') || e.target === cv || e.target === document.body || e.target.tagName === 'BUTTON') {
+    if (replay) { e.preventDefault(); if (!e.repeat) stopReplay(); return; }
     keys.add(e.code); if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); if (e.repeat) return;
     if (e.code === 'Space') { if (phase === 'aim' && mine()) charge = true; else if (phase === 'walk' && mine()) $('stance').click(); }
     else if (e.code === 'Escape') { if (charge || A.power) { charge = false; setPower(0); } else if (phase === 'aim') standUp(); }
-    else if (e.code === 'KeyV' || e.code === 'KeyT') $('cam').click(); else if (e.code === 'KeyG' && !$('gen').hidden) $('gen').click(); else if (e.code === 'KeyC' && canAct()) $('chalk').click();
+    else if (e.code === 'KeyV' || e.code === 'KeyT') $('cam').click(); else if (e.code === 'KeyR' && !$('replay').hidden) startReplay(); else if (e.code === 'KeyG' && !$('gen').hidden) $('gen').click(); else if (e.code === 'KeyC' && canAct()) $('chalk').click();
   }
 });
 addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'Space' && charge) { charge = false; shoot(); } });
