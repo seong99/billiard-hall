@@ -170,7 +170,8 @@ async function release(p, pull) {
 }
 function roll(dt) {
   const t = table(g), log = record(shot, cueId(g), (kind, v, b, p) => { snd.play(kind, v); if (kind === 'pocket') hall.sink(b, p); });
-  clock = Math.min(clock + dt, 0.12);
+  // 화면이 느리거나 다른 탭에 가 있던 사이에 상대 쪽 결과가 먼저 왔으면 끝까지 바로 굴린다
+  clock = pendingState && g.mode === 'online' && g.turn !== net?.seat ? 40 : Math.min(clock + Math.max(dt, rawDt), 0.6);
   let moving = true;
   while (clock >= 1 / 800 && moving) { moving = step(t, g.balls, 1 / 800, log); clock -= 1 / 800; closest(t); }
   hall.placeBalls(g.balls, dt);
@@ -452,10 +453,10 @@ function moveCamera(dt) {
 }
 
 // ---------- 매 장면 ----------
-const keys = new Set(), stick = { x: 0, y: 0 }; let before = performance.now(), poseAt = 0, charge = false, slowSum = 0, slowN = 0;
+const keys = new Set(), stick = { x: 0, y: 0 }; let rawDt = 0, before = performance.now(), poseAt = 0, charge = false, slowSum = 0, slowN = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = clamp((now - before) / 1000, 0, 0.1); before = now;
+  rawDt = clamp((now - before) / 1000, 0, 0.6); const dt = Math.min(rawDt, 0.1); before = now;
   // 느린 기기에서는 화질을 낮춘다
   if (g && dt < 0.1) { slowSum += dt; if (++slowN === 90) { if (slowSum / 90 > 0.03) hall.lower(); slowSum = slowN = 0; } }
   if (g) {
