@@ -32,9 +32,9 @@ const CAROM = ['#f7f2e4', '#f2b90f', '#c51f1c', '#c51f1c'];
 function ballTexture(game, id) {
   return paint(512, 256, (c, w, h) => {
     const spot = (u, v, r, fill) => { const y = v * h, k = 1 / Math.max(0.2, Math.sin(v * Math.PI)); c.fillStyle = fill; for (const x of [u * w, u * w - w, u * w + w]) { c.beginPath(); c.ellipse(x, y, r * k, r, 0, 0, 7); c.fill(); } };
-    if (game === 'sagu' || id === 0) {
-      c.fillStyle = game === 'sagu' ? CAROM[id] : POOL[0]; c.fillRect(0, 0, w, h);
-      const dot = game === 'sagu' && id >= 2 ? '#f0a59b' : '#c02420';
+    if (game !== 'pool' || id === 0) {
+      c.fillStyle = game !== 'pool' ? CAROM[id] : POOL[0]; c.fillRect(0, 0, w, h);
+      const dot = game !== 'pool' && id >= 2 ? '#f0a59b' : '#c02420';
       for (const u of [0, 0.25, 0.5, 0.75]) spot(u, 0.5, 9, dot);
       c.fillStyle = dot; c.fillRect(0, 0, w, 8); c.fillRect(0, h - 8, w, 8);
       return;
@@ -81,9 +81,9 @@ function rounded(X, Y, r) {
   return s;
 }
 function makeTable(game) {
-  const t = TABLES[game], g = new T.Group(), color = game === 'sagu' ? '#17764a' : '#1b6fa3';
-  const cloth = std('#ffffff', 0.95, 0, { map: clothTex(color) }), edge = std(game === 'sagu' ? '#0f5a37' : '#14557f', 0.9);
-  const wood = std('#ffffff', 0.35, 0, { map: woodTex(game === 'sagu' ? '#7a3f1f' : '#4a2616', '#2a120a', [1.5, 1.5]) });
+  const t = TABLES[game], g = new T.Group(), color = game !== 'pool' ? '#17764a' : '#1b6fa3';
+  const cloth = std('#ffffff', 0.95, 0, { map: clothTex(color) }), edge = std(game !== 'pool' ? '#0f5a37' : '#14557f', 0.9);
+  const wood = std('#ffffff', 0.35, 0, { map: woodTex(game !== 'pool' ? '#7a3f1f' : '#4a2616', '#2a120a', [1.5, 1.5]) });
   const dark = std('#3a1d10', 0.45);
   const flat = new T.Group(); flat.rotation.x = -Math.PI / 2; flat.position.y = BED; g.add(flat); // 이 안에서는 물리 좌표 그대로
   const bed = mesh(new T.ShapeGeometry(shape(outline(t, true)), 24), cloth, 0, 0, 0, false);
@@ -118,10 +118,10 @@ function makeTable(game) {
   }
   // 레일의 점과 경기면의 점
   const pearl = std('#f3ead4', 0.3), dg = new T.CircleGeometry(0.006, 12), off = BACK + RAIL * 0.55;
-  for (let i = 1; i < 8; i++) if (game === 'sagu' || i !== 4) for (const s of [-1, 1]) flat.add(mesh(dg, pearl, -HALF_L + i * HALF_L / 4, s * (HALF_W + off), 0.0475, false));
+  for (let i = 1; i < 8; i++) if (game !== 'pool' || i !== 4) for (const s of [-1, 1]) flat.add(mesh(dg, pearl, -HALF_L + i * HALF_L / 4, s * (HALF_W + off), 0.0475, false));
   for (let i = 1; i < 4; i++) for (const s of [-1, 1]) flat.add(mesh(dg, pearl, s * (HALF_L + off), -HALF_W + i * HALF_W / 2, 0.0475, false));
   const spot = new T.MeshBasicMaterial({ color: '#dfeee6', transparent: true, opacity: 0.55 });
-  for (const x of game === 'sagu' ? [-HALF_L / 2, 0, HALF_L / 2] : [HALF_L / 2]) flat.add(mesh(new T.CircleGeometry(0.006, 14), spot, x, 0, 0.0006, false));
+  for (const x of game !== 'pool' ? [-HALF_L / 2, 0, HALF_L / 2] : [HALF_L / 2]) flat.add(mesh(new T.CircleGeometry(0.006, 14), spot, x, 0, 0.0006, false));
   if (game === 'pool') flat.add(mesh(new T.PlaneGeometry(0.004, HALF_W * 2), spot, -HALF_L / 2, 0, 0.0005, false));
   // 몸통과 다리
   g.add(box(2 * HALF_L + 0.12, 0.2, 2 * HALF_W + 0.12, dark, 0, BED - 0.26, 0));
@@ -221,7 +221,7 @@ function makeRoom(game) {
     }
   }
   // 옆 당구대
-  const other = makeTable(game === 'sagu' ? 'pool' : 'sagu'); other.position.set(0, 0, 3.6); g.add(other);
+  const other = makeTable(game !== 'pool' ? 'pool' : 'sagu'); other.position.set(0, 0, 3.6); g.add(other);
   // 벽에 붙은 것들
   const put = (wallG, m, x, y, z = 0.03) => { m.position.set(x, y, z); wallG.add(m); };
   put(back, sign(0.62, 0.86, 512, 720, (c, w, H) => {

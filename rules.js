@@ -1,8 +1,11 @@
-// 4구와 8볼 규칙. 화면과 상관없이 상태만 바꾼다.
+// 4구, 3구, 8볼 규칙. 화면과 상관없이 상태만 바꾼다.
 import { TABLES, ball, placeNear, HALF_L } from './physics.js';
 
 export const WHITE = 0, YELLOW = 1;
-export const cueId = g => g.game === 'sagu' ? g.turn : 0;
+export const carom = g => g.game !== 'pool';
+export const cueId = g => carom(g) ? g.turn : 0;
+// 맞혀야 하는 두 공. 3구는 상대 수구와 빨간 공이다
+export const objects = g => g.game === 'three' ? [1 - g.turn, 2] : [2, 3];
 export const cueBall = g => g.balls.find(b => b.id === cueId(g));
 export const table = g => TABLES[g.game];
 export const groupOf = id => id === 0 || id === 8 ? null : id < 8 ? 'solid' : 'stripe';
@@ -27,7 +30,12 @@ function rack(R) {
 // handi 는 넣어야 할 개수. 수지 100이면 10개
 export function newGame(game, mode, handi = [10, 10], first = 0) {
   const g = { game, mode, turn: first, shots: 0, winner: null, reason: '', inHand: game === 'pool', isBreak: true, run: 0, best: [0, 0], innings: [0, 0] };
-  if (game === 'sagu') {
+  if (game === 'three') {
+    // 빨간 공은 앞 점, 상대 공은 뒤 점, 내 공은 그 옆
+    const R = TABLES.three.R;
+    g.balls = [ball(WHITE, HEAD, first === 0 ? -0.18 : 0, R), ball(YELLOW, HEAD, first === 0 ? 0 : -0.18, R), ball(2, FOOT, 0, R)];
+    g.handi = [...handi]; g.left = [...handi];
+  } else if (game === 'sagu') {
     const R = TABLES.sagu.R;
     // 빨간 공 둘은 앞뒤 점에, 수구는 빨간 공 옆에 놓는다
     g.balls = [ball(WHITE, HEAD, first === 0 ? -0.18 : 0.18, R), ball(YELLOW, first === 0 ? FOOT : HEAD, first === 0 ? 0.18 : -0.18, R), ball(2, HEAD, 0, R), ball(3, FOOT, 0, R)];
@@ -40,6 +48,7 @@ export function newGame(game, mode, handi = [10, 10], first = 0) {
 }
 
 export function targets(g) {
+  if (g.game === 'three') return g.isBreak ? [2] : objects(g);
   if (g.game === 'sagu') return [2, 3];
   const left = g.balls.filter(b => b.on && b.id !== 0).map(b => b.id);
   if (g.mode === 'solo') return left;
@@ -64,6 +73,7 @@ export function readSagu(seq, cue) {
 export function judge(g, shot, legal) {
   const wasBreak = g.isBreak, me = g.turn, solo = g.mode === 'solo';
   g.isBreak = false; g.inHand = false; g.shots++;
+  if (g.game === 'three') return judgeThree(g, shot, wasBreak, me, solo);
   return g.game === 'sagu' ? judgeSagu(g, shot, me, solo) : judgePool(g, shot, legal, wasBreak, me, solo);
 }
 
@@ -98,6 +108,26 @@ function judgeSagu(g, shot, me, solo) {
   const near = r.reds === 2 ? 'cushion' : r.reds === 1 ? 'one' : '';
   pass(g, solo);
   return { type: 'miss', near };
+}
+
+// 두 번째 공을 맞히기 전까지 쿠션에 몇 번 닿았는지
+export function readThree(seq, me) {
+  const hit = new Set(); let rails = 0, at = -1;
+  for (const s of seq) { if (s === 'r') rails++; else if (s !== me) { hit.add(s); if (hit.size === 2 && at < 0) at = rails; } }
+  return { hits: hit.size, rails: at, first: seq.find(s => s !== 'r') };
+}
+function judgeThree(g, shot, wasBreak, me, solo) {
+  const t = TABLES.three, r = readThree(shot.seq, me);
+  for (const id of shot.out) Object.assign(g.balls[id], placeNear(t, g.balls, id, id === 2 ? FOOT : id === me ? HEAD : 0, 0), { on: true });
+  if (shot.out.length) { pass(g, solo); return { type: 'foul', foul: '공이 당구대 밖으로 나갔습니다' }; }
+  if (wasBreak && r.first !== undefined && r.first !== 2) { pass(g, solo); return { type: 'miss', near: 'red' }; }
+  if (r.hits === 2 && r.rails >= 3) {
+    g.run++; g.best[me] = Math.max(g.best[me], g.run); g.left[me]--;
+    if (g.left[me] <= 0) { g.winner = me; g.reason = `${g.handi[me]}점을 다 쳤습니다`; g.innings[me]++; return { type: 'end', rails: r.rails }; }
+    return { type: 'pot', rails: r.rails };
+  }
+  pass(g, solo);
+  return { type: 'miss', near: r.hits === 2 ? 'cushion' : r.hits === 1 ? 'one' : 'none', rails: r.rails };
 }
 
 function judgePool(g, shot, legal, wasBreak, me, solo) {

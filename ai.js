@@ -1,6 +1,6 @@
 // 컴퓨터 상대. 여러 가지로 미리 쳐 보고 가장 잘 될 만한 것을 고른 뒤, 실력만큼 실수를 섞는다.
 import { TABLES, HALF_L, HALF_W, simulate, minElevation, isFree, placeNear } from './physics.js';
-import { cueBall, cueId, targets, judge, readSagu, finishing, HEAD_LINE } from './rules.js';
+import { cueBall, cueId, targets, judge, readSagu, readThree, finishing, HEAD_LINE } from './rules.js';
 
 export const LEVELS = {
   easy: { name: '쉬움', error: 0.02, tries: 0.35 },
@@ -38,6 +38,23 @@ function saguScore(g, p) {
   if (r.reds < 2 || (finishing(g) && r.rails < 3)) return { ok: false, v: r.reds * 0.1 };
   const [c, a, b] = [me, 2, 3].map(id => balls.find(x => x.id === id));
   return { ok: true, v: 1 + 0.3 / (0.4 + Math.hypot(a.x - b.x, a.y - b.y) + 0.5 * Math.hypot(a.x - c.x, a.y - c.y)) };
+}
+
+// 3구는 두께, 회전, 세기를 고루 섞어 많이 쳐 보고 세 번 돌아 맞는 길을 찾는다
+function threePlans(g, tries) {
+  const cue = cueBall(g), t = TABLES.three, list = [], n = Math.round(620 * tries), pick = a => a[Math.floor(Math.random() * a.length)];
+  for (let i = 0; i < n; i++) {
+    const a = pick([-0.45, -0.3, -0.15, 0, 0.15, 0.3, 0.45]), b = pick([-0.2, 0, 0.15, 0.3]), V = 2.4 + Math.random() * 2.8;
+    if (i % 6 === 5 && !g.isBreak) { list.push({ phi: Math.random() * 2 * Math.PI, a, b, V }); continue; } // 쿠션부터 치는 길
+    const id = pick(targets(g)), o = g.balls.find(x => x.id === id), dx = o.x - cue.x, dy = o.y - cue.y, d = Math.hypot(dx, dy);
+    list.push({ phi: Math.atan2(dy, dx) + Math.asin(Math.max(-1, Math.min(1, (Math.random() * 1.9 - 0.95) * 2 * t.R / d))), a, b, V });
+  }
+  return list;
+}
+function threeScore(g, p) {
+  const me = cueId(g), { shot } = simulate(TABLES.three, g.balls, me, p), r = readThree(shot.seq, me);
+  if (shot.out.length || r.first === undefined || (g.isBreak && r.first !== 2)) return { ok: false, v: -1 };
+  return r.hits === 2 && r.rails >= 3 ? { ok: true, v: 1 } : { ok: false, v: r.hits * 0.1 };
 }
 
 function clear(t, balls, x1, y1, x2, y2, skip) {
@@ -96,7 +113,7 @@ export function aiPlace(g) {
 
 // 실력만큼 실수를 섞는다. shake 는 겐세이에 흔들린 정도(1이 보통)
 export function spoil(g, levelName, p, shake = 1) {
-  const e = (LEVELS[levelName] || LEVELS.normal).error * shake;
+  const e = (LEVELS[levelName] || LEVELS.normal).error * shake * (g.game === 'three' ? 1.6 : 1);
   const q = { ...p, phi: p.phi + gauss() * e, V: Math.max(0.4, p.V * (1 + gauss() * e * 5)), a: p.a + gauss() * e * 2, b: p.b + gauss() * e * 2 };
   return { ...q, theta: Math.max(p.theta, minElevation(TABLES[g.game], g.balls, cueBall(g), q.phi, q.b)) };
 }
@@ -108,7 +125,7 @@ export async function plan(g, levelName, pause) {
     const one = g.balls[1];
     return withTheta(t, g, cue, { phi: Math.atan2(one.y - cue.y, one.x - cue.x), a: 0, b: 0.05, V: 6.8 });
   }
-  const score = g.game === 'sagu' ? saguScore : poolScore, done = [];
+  const score = g.game === 'sagu' ? saguScore : g.game === 'three' ? threeScore : poolScore, done = [];
   const tryAll = async list => {
     for (const raw of list) {
       const p = withTheta(t, g, cue, raw);
@@ -116,7 +133,7 @@ export async function plan(g, levelName, pause) {
       if (await pause()) return;
     }
   };
-  if (g.game === 'sagu') await tryAll(saguPlans(g, level.tries));
+  if (g.game === 'sagu') await tryAll(saguPlans(g, level.tries)); else if (g.game === 'three') await tryAll(threePlans(g, level.tries));
   else {
     const list = [];
     for (const c of potShots(g, targets(g)).slice(0, 12)) for (const [k, b] of [[1, 0], [1.4, -0.3], [1.5, 0.3]]) for (const da of [-0.006, 0, 0.006]) list.push({ phi: c.phi + da, a: 0, b, V: Math.min(5.5, c.need * k) });

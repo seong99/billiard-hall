@@ -7,12 +7,13 @@ const int = (v, lo, hi) => { const n = num(v, lo, hi); return n === null ? null 
 const text = (v, n) => typeof v === 'string' ? v.replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e]/g, '').slice(0, n) : '';
 const r5 = v => Math.round(v * 1e5) / 1e5;
 
+export const BETS = ['none', 'fee', 'food', 'both'];
 export function packGame(g) { return { ...g, balls: g.balls.map(b => [b.id, b.on ? 1 : 0, r5(b.x), r5(b.y)]) }; }
 // 받은 값은 믿지 않고 하나씩 확인한다. 이상하면 null
 export function openGame(d) {
   try {
     if (!d || !Object.hasOwn(TABLES, d.game)) return null;
-    const n = d.game === 'sagu' ? 4 : 16, R = TABLES[d.game].R;
+    const n = { sagu: 4, three: 3, pool: 16 }[d.game], R = TABLES[d.game].R;
     if (!Array.isArray(d.balls) || d.balls.length !== n) return null;
     const pair = (a, lo, hi) => [0, 1].map(i => { const v = int(a[i], lo, hi); if (v === null) throw 0; return v; });
     const g = {
@@ -21,7 +22,8 @@ export function openGame(d) {
       best: pair(d.best, 0, 1e4), innings: pair(d.innings, 0, 1e4),
       balls: d.balls.map((b, i) => { const x = num(b[2], -HALF_L - 0.06, HALF_L + 0.06), y = num(b[3], -HALF_W - 0.06, HALF_W + 0.06); if (x === null || y === null) throw 0; return { id: i, on: !!b[1], x, y, z: R, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0 }; }),
     };
-    if (g.game === 'sagu') { g.handi = pair(d.handi, 1, 50); g.left = pair(d.left, 0, 999); } else g.groups = [0, 1].map(i => ['solid', 'stripe'].includes(d.groups[i]) ? d.groups[i] : null);
+    g.bet = BETS.includes(d.bet) ? d.bet : 'fee'; g.fee = int(d.fee, 0, 1e6) || 0;
+    if (g.game !== 'pool') { g.handi = pair(d.handi, 1, 50); g.left = pair(d.left, 0, 999); } else g.groups = [0, 1].map(i => ['solid', 'stripe'].includes(d.groups[i]) ? d.groups[i] : null);
     return g;
   } catch { return null; }
 }
@@ -49,7 +51,7 @@ export class Online {
     if (!api) throw new Error('off');
     this.room = await api.join('billiards-' + code);
     this.code = code; this.seat = host ? 0 : 1; this.host = host;
-    this.send({ role: host ? 'host' : 'guest', nick: info.nick, handi: info.handi });
+    this.send({ role: host ? 'host' : 'guest', nick: info.nick, handi: info.handi, handi3: info.handi3 });
     this.stop = this.room.onPeers(c => this.peers(c.peers), () => this.on.lost());
   }
   send(patch) { this.room?.presence(patch).catch(() => {}); }
@@ -71,7 +73,7 @@ export class Online {
     }
     const was = this.other; this.other = o ? o.peer : null;
     if (o) {
-      const p = o.presence, who = { nick: text(p.nick, 10) || '상대', handi: int(p.handi, 1, 50) || 10 };
+      const p = o.presence, who = { nick: text(p.nick, 10) || '상대', handi: int(p.handi, 1, 50) || 10, handi3: int(p.handi3, 1, 50) || 5 };
       if (was !== this.other) this.on.join(who);
       this.on.data({
         who, pose: openPose(p.pose),

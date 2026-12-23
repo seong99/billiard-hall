@@ -31,7 +31,8 @@ export const TABLES = {
     eRail: 0.83, roll: 0.010, slide: 0.2,
   },
 };
-for (const t of Object.values(TABLES)) {
+TABLES.three = TABLES.sagu; // 3구도 같은 당구대에서 친다
+for (const t of new Set(Object.values(TABLES))) {
   t.sinA = (t.nose - t.R) / t.R;
   t.cosA = Math.sqrt(1 - t.sinA ** 2);
   t.segs = t.cushions.flatMap(c => c.slice(1).map((b, i) => {

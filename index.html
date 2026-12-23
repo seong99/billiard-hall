@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <title>우리동네 당구장</title>
-<meta name="claude:search" content="3D 당구장에서 1인칭으로 치는 당구 게임. 4구와 포켓볼(8볼)을 혼자, 컴퓨터와, 한 기기에서 둘이, 또는 방 코드로 온라인에서 친다. 당구대 주위를 걸어다니며 자세를 잡고 큐 각도와 당점을 정해 맛세이도 할 수 있다. A first-person 3D Korean billiard hall game with four-ball carom and 8-ball pool, massé shots and online rooms.">
-<meta name="description" content="3D 당구장에서 치는 4구와 포켓볼. 로그인 없이 바로 친구와 온라인으로 칠 수 있습니다.">
+<meta name="claude:search" content="3D 당구장에서 1인칭으로 치는 당구 게임. 4구, 3구, 포켓볼(8볼)을 혼자, 컴퓨터와, 한 기기에서 둘이, 또는 방 코드로 온라인에서 친다. 당구대 주위를 걸어다니며 자세를 잡고 큐 각도와 당점을 정해 맛세이도 할 수 있다. A first-person 3D Korean billiard hall game with four-ball carom and 8-ball pool, massé shots and online rooms.">
+<meta name="description" content="3D 당구장에서 치는 4구, 3구, 포켓볼. 로그인 없이 바로 친구와 온라인으로 칠 수 있습니다.">
 <meta property="og:title" content="우리동네 당구장">
 <meta property="og:description" content="당구 한 판 하자. 누르면 바로 시작합니다.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
@@ -57,6 +57,7 @@ fieldset{border:0;padding:0;margin:0 0 14px}legend{padding:0 0 6px;font-weight:7
 .row{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}.row label{flex:1 1 130px;display:grid;gap:5px;color:var(--soft)}.row select,.row input{width:100%;color:var(--ink);background:var(--bg)}
 .go{display:flex;flex-wrap:wrap;gap:8px}.go .main{flex:1}
 #code{font:400 54px/1.1 "Do Hyeon",sans-serif;letter-spacing:.08em;margin:4px 0 10px;user-select:text;-webkit-user-select:text}
+#book{list-style:none;padding:0;margin:0 0 8px;user-select:text;-webkit-user-select:text}
 dialog li{margin-bottom:7px}dialog ol{padding-left:22px;margin:0 0 14px}dialog p{margin:0 0 12px}
 #load{position:fixed;inset:0;display:grid;place-content:center;gap:12px;background:var(--bg);z-index:5;text-align:center}
 @media(max-width:760px),(max-height:520px){.say{font-size:14px;padding:5px 9px;max-width:200px}}
@@ -98,12 +99,13 @@ dialog li{margin-bottom:7px}dialog ol{padding-left:22px;margin:0 0 14px}dialog p
 <button id="rep" hidden><b id="repText"></b><span id="repSpeed"></span><small>누르면 그만 봅니다</small></button>
 <dialog id="start">
   <h1>우리동네 당구장</h1>
-  <fieldset><legend>종목</legend><div class="pick"><label><input type="radio" name="game" value="sagu" checked><span>4구</span></label><label><input type="radio" name="game" value="pool"><span>포켓볼 8볼</span></label></div></fieldset>
+  <fieldset><legend>종목</legend><div class="pick"><label><input type="radio" name="game" value="sagu" checked><span>4구</span></label><label><input type="radio" name="game" value="three"><span>3구</span></label><label><input type="radio" name="game" value="pool"><span>포켓볼 8볼</span></label></div></fieldset>
   <fieldset><legend>상대</legend><div class="pick"><label><input type="radio" name="mode" value="solo"><span>혼자 연습</span></label><label><input type="radio" name="mode" value="ai" checked><span>컴퓨터</span></label><label><input type="radio" name="mode" value="two"><span>둘이 한 기기로</span></label><label><input type="radio" name="mode" value="online"><span>온라인</span></label></div></fieldset>
   <div class="row">
     <label id="lvBox">컴퓨터 실력<select id="level"><option value="easy">쉬움</option><option value="normal">보통</option><option value="hard">어려움</option></select></label>
     <label id="h0Box"><span id="h0Name">내 수지</span><select id="h0"></select></label>
     <label id="h1Box"><span id="h1Name">상대 수지</span><select id="h1"></select></label>
+    <label id="betBox">내기<select id="bet"><option value="none">안 함 (요금 반반)</option><option value="fee">게임비</option><option value="food">짜장면</option><option value="both">게임비와 짜장면</option></select></label>
     <label id="nickBox">이름<input id="nick" maxlength="10" autocomplete="off" placeholder="최대 10자"></label>
   </div>
   <div id="soloGo" class="go"><button class="main" id="go">시작</button><button id="help">하는 법</button><button id="resume" hidden>계속하기</button></div>
@@ -118,6 +120,7 @@ dialog li{margin-bottom:7px}dialog ol{padding-left:22px;margin:0 0 14px}dialog p
 <dialog id="hallBox"><h2>당구장</h2>
   <p id="fee"></p>
   <fieldset><legend>북경반점에 시키기</legend><div class="pick" id="menuList"></div></fieldset>
+  <fieldset><legend>내기 장부</legend><ul id="book"></ul><button id="bookClear">장부 지우기</button></fieldset>
   <fieldset><legend>담배</legend><button id="smoke">담배 피우기</button></fieldset>
   <div class="row"><label>조준선<select id="guide"><option value="long">길게</option><option value="short">짧게</option><option value="none">없음</option></select></label><label>소리<select id="sound"><option value="on">켜짐</option><option value="off">꺼짐</option></select></label></div>
   <div class="go"><button class="main" data-close>닫기</button></div>
@@ -129,11 +132,13 @@ dialog li{margin-bottom:7px}dialog ol{padding-left:22px;margin:0 0 14px}dialog p
   <li>큐 그림을 위로 끌면 큐 뒤를 듭니다. 많이 들고 옆을 치면 공이 휘는 맛세이가 됩니다.</li>
   <li>힘 막대를 오른쪽으로 끌었다 놓으면 칩니다. 스페이스를 눌렀다 떼도 됩니다. 취소는 Esc 입니다.</li>
   <li>4구는 내 수구로 빨간 공 두 개를 다 맞히면 1개입니다. 상대 수구를 맞히거나 아무것도 못 맞히면 파울로 1개가 늘어납니다. 수지만큼 다 치면 쓰리쿠션으로 마무리해야 이깁니다.</li>
+  <li>3구는 상대 공과 빨간 공을 둘 다 맞히되, 두 번째 공에 닿기 전에 내 공이 쿠션에 세 번 이상 닿아야 1점입니다. 첫 공은 빨간 공부터 맞혀야 합니다. 정한 점수를 먼저 다 치면 이깁니다.</li>
   <li>포켓볼은 1번부터 7번 또는 9번부터 15번을 다 넣고 8번을 넣으면 이깁니다. 파울하면 상대가 흰 공을 옮겨 놓고 칩니다.</li>
   <li>상대가 칠 때 겐세이를 한 차례에 두 번 넣을 수 있습니다. 종류를 골라 넣고, 안 통할 때도 있습니다.</li>
 <li>짜장면을 시키면 배달원이 가져옵니다. 소파에 앉아 먹다가 내 차례가 되면 일어나세요. 너무 늦게 먹으면 면이 붑니다.</li>
+<li>내기를 걸면 진 사람이 게임비나 짜장면을 냅니다. 게임비 내기는 반씩 낼 요금의 절반을, 짜장면 내기는 7,000원을 따거나 잃은 것으로 적습니다. 장부는 이 기기에만 적히고 진짜 돈은 오가지 않습니다. 온라인에서는 방장이 고른 내기로 합니다.</li>
 </ol><div class="go"><button class="main" data-close>닫기</button></div></dialog>
-<dialog id="over"><h2 id="overT"></h2><p id="overP"></p><div class="go"><button class="main" id="again">한 판 더</button><button id="overRep">마지막 공 다시 보기</button><button id="home">처음으로</button></div></dialog>
+<dialog id="over"><h2 id="overT"></h2><p id="overP"></p><p id="overBook"></p><div class="go"><button class="main" id="again">한 판 더</button><button id="overRep">마지막 공 다시 보기</button><button id="home">처음으로</button></div></dialog>
 <div id="load"><h1>우리동네 당구장</h1><p id="loadP">당구대를 닦고 있습니다</p></div>
 <script type="module" src="game.js"></script>
 </body>
