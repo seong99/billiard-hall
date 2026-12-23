@@ -1,5 +1,6 @@
 // 사람. 엉덩이, 가슴, 머리, 손, 발의 자리를 정하면 팔꿈치와 무릎은 길이에 맞춰 계산한다.
-import { T, BED, std, mesh, box } from './kit.js';
+import { T, BED, std, mesh, box, paint } from './kit.js';
+import { readLook } from './looks.js';
 
 export const UP = new T.Vector3(0, 1, 0);
 export const CUE_LEN = 1.42;
@@ -7,11 +8,11 @@ const V3 = (x, y, z) => new T.Vector3(x, y, z);
 const lerp = (a, b, k) => a + (b - a) * k, sat = v => Math.max(0, Math.min(1, v)), ease = k => k * k * (3 - 2 * k);
 
 export function makeCue(butt = '#241310') {
-  const g = new T.Group();
+  const g = new T.Group(), paintM = g.userData.butt = std(butt, 0.25);
   const part = (y0, y1, r0, r1, mat) => g.add(mesh(new T.CylinderGeometry(r1, r0, y1 - y0, 14), mat, 0, (y0 + y1) / 2, 0));
   part(0, 0.006, 0.0058, 0.006, std('#3b78b8', 0.9)); part(0.006, 0.026, 0.006, 0.0062, std('#f6efdc', 0.4));
   part(0.026, 0.72, 0.0062, 0.0105, std('#dcb173', 0.35)); part(0.72, 0.735, 0.0106, 0.0107, std('#d8c48a', 0.25, 0.6));
-  part(0.735, 1.0, 0.0107, 0.0128, std(butt, 0.25)); part(1.0, 1.28, 0.0129, 0.0142, std('#2b2b30', 0.95)); part(1.28, 1.4, 0.0142, 0.0148, std(butt, 0.25)); part(1.4, 1.42, 0.0148, 0.0135, std('#151515', 0.9));
+  part(0.735, 1.0, 0.0107, 0.0128, paintM); part(1.0, 1.28, 0.0129, 0.0142, std('#2b2b30', 0.95)); part(1.28, 1.4, 0.0142, 0.0148, paintM); part(1.4, 1.42, 0.0148, 0.0135, std('#151515', 0.9));
   return g;
 }
 // 큐의 앞끝 자리와 앞쪽 방향
@@ -52,21 +53,46 @@ class Hand {
   wrist() { return this.g.localToWorld(V3(0, 0, -0.035)); }
 }
 
+// 옷감 무늬. 원통의 u 는 0.5 가 앞, 0.25 와 0.75 가 옆이다
+const weaves = new Map();
+function weave(kind, color = '') {
+  const key = kind + color; if (weaves.has(key)) return weaves.get(key);
+  const t = paint(512, 256, (c, w, h) => {
+    const X = u => u * w; c.fillStyle = color || '#fff'; c.fillRect(0, 0, w, h);
+    if (kind === 'vest') { // 목 앞은 셔츠와 넥타이가 보인다
+      c.fillStyle = '#e9e4d8'; c.beginPath(); c.moveTo(X(0.4), 0); c.lineTo(X(0.6), 0); c.lineTo(X(0.5), h * 0.5); c.fill();
+      c.strokeStyle = '#00000055'; c.lineWidth = 3; c.beginPath(); c.moveTo(X(0.5), h * 0.5); c.lineTo(X(0.5), h); c.stroke(); c.fillStyle = '#d8c48a'; for (let i = 0; i < 4; i++) { c.beginPath(); c.arc(X(0.51), h * (0.57 + i * 0.1), 4, 0, 7); c.fill(); }
+    } else if (kind === 'track' || kind === 'zip') {
+      c.fillStyle = color === '#e9e4d8' ? '#23364f' : '#f4f1e8';
+      if (kind === 'zip') { c.fillRect(X(0.5) - 2, 0, 4, h); for (const u of [0.25, 0.75]) for (const d of [-9, 0, 9]) c.fillRect(X(u) + d - 2, 0, 5, h); } else for (const u of [0.25, 0.75]) for (const d of [-26, 0, 26]) c.fillRect(X(u) + d - 6, 0, 13, h);
+    } else if (kind === 'tank') { // color 는 피부색. 어깨끈과 목둘레를 남긴다
+      c.fillStyle = '#f4f1e6'; c.fillRect(0, h * 0.42, w, h); for (const u of [0.38, 0.62, 0.12, 0.88]) c.fillRect(X(u) - 17, 0, 34, h * 0.5);
+      c.fillStyle = color; for (const u of [0.5, 0, 1]) { c.beginPath(); c.ellipse(X(u), h * 0.4, X(0.085), h * 0.16, 0, 0, 7); c.fill(); }
+      c.fillStyle = '#0000000d'; for (let x = 0; x < w; x += 8) c.fillRect(x, h * 0.42, 3, h);
+    } else if (kind === 'aloha') {
+      for (let i = 0; i < 26; i++) { const x = (i * 137) % w, y = (i * 89) % h, s = 13 + i % 3 * 4; c.fillStyle = '#2f7d4a'; c.beginPath(); c.ellipse(x + s, y + s * 0.7, s * 1.1, s * 0.35, 0.6, 0, 7); c.fill(); c.fillStyle = ['#fff3d6', '#ffcf4a', '#ff8f6b'][i % 3]; for (let k = 0; k < 5; k++) { c.beginPath(); c.arc(x + Math.cos(k * 1.257) * s * 0.55, y + Math.sin(k * 1.257) * s * 0.55, s * 0.42, 0, 7); c.fill(); } c.fillStyle = '#b3261b'; c.beginPath(); c.arc(x, y, s * 0.25, 0, 7); c.fill(); }
+    } else if (kind === 'camo') for (let i = 0; i < 90; i++) { c.fillStyle = ['#3d4a2c', '#7a6a45', '#23291c', '#8d8a60'][i % 4]; c.beginPath(); c.ellipse((i * 97) % w, (i * 61) % h, 14 + i % 5 * 6, 7 + i % 3 * 5, i, 0, 7); c.fill(); }
+  });
+  weaves.set(key, t); return t;
+}
+const wear = (m, color, map = null) => { m.color.set(map ? '#ffffff' : color); if (m.map !== map) { m.map = map; m.needsUpdate = true; } };
+
 const TORSO = [[0.128, 0], [0.142, 0.08], [0.14, 0.25], [0.15, 0.45], [0.176, 0.68], [0.18, 0.82], [0.15, 0.93], [0.075, 1], [0, 1.005]];
 
 export class Person {
   constructor({ shirt, vest, pants, hair, skin = '#dba583', butt, noCue, helmet, box: carries }) {
     this.root = new T.Group();
-    const S = std(shirt, 0.85), V = std(vest || shirt, 0.8), P = std(pants, 0.9), K = std(skin, 0.6), H = std(hair, helmet ? 0.25 : 0.8), B = std('#16130f', 0.5), dark = std('#5b1f1c', 0.8);
+    const S = std(shirt, 0.85), V = std(vest || shirt, 0.8), P = std(pants, 0.9), K = std(skin, 0.6), H = std(hair, helmet ? 0.25 : 0.8), B = std('#16130f', 0.5), dark = std('#5b1f1c', 0.8), U = std(shirt, 0.85);
+    this.cloth = { S, V, P, K, H, B, U };
     const add = o => { this.root.add(o); return o; };
     const cyl = (r0, r1, m) => add(mesh(new T.CylinderGeometry(r1, r0, 1, 18), m)), sph = (r, m) => add(mesh(new T.SphereGeometry(r, 20, 16), m));
     this.torso = add(mesh(new T.LatheGeometry(TORSO.map(p => new T.Vector2(...p)), 30), V));
     this.collar = add(mesh(new T.TorusGeometry(0.058, 0.014, 8, 20), S)); this.belt = add(mesh(new T.CylinderGeometry(0.137, 0.137, 0.035, 26), B));
     this.hipM = sph(0.142, P); this.neck = cyl(0.052, 0.048, K);
-    this.legs = [0, 1].map(() => { const shoe = new T.Group(); add(shoe); const s = mesh(new T.CapsuleGeometry(0.045, 0.15, 6, 14), B); s.rotation.x = Math.PI / 2; s.scale.set(1, 1, 0.75); shoe.add(s, box(0.092, 0.016, 0.24, B, 0, -0.03, 0)); return { up: cyl(0.058, 0.088, P), low: cyl(0.046, 0.06, P), knee: sph(0.0605, P), shoe }; });
+    this.legs = [0, 1].map(() => { const shoe = new T.Group(); add(shoe); const s = mesh(new T.CapsuleGeometry(0.045, 0.15, 6, 14), B); s.rotation.x = Math.PI / 2; s.scale.set(1, 1, 0.75); shoe.add(s, box(0.092, 0.016, 0.24, B, 0, -0.03, 0)); return { up: cyl(0.058, 0.088, P), low: cyl(0.046, 0.06, P), knee: sph(0.0605, P), seat: sph(0.0875, P), shoe }; });
     // 소매는 팔꿈치 위까지만 온다
-    this.arms = [0, 1].map(i => { const h = new Hand(K, i === 0); add(h.g); return { sh: sph(0.064, S), up: cyl(0.045, 0.06, S), cuff: cyl(0.038, 0.042, K), el: sph(0.04, K), low: cyl(0.026, 0.0385, K), wr: sph(0.0265, K), hand: h }; });
-    this.makeHead(K, H, dark, helmet);
+    this.arms = [0, 1].map(i => { const h = new Hand(K, i === 0); add(h.g); return { sh: sph(0.064, S), up: cyl(0.045, 0.06, U), cuff: cyl(0.038, 0.042, K), el: sph(0.04, K), low: cyl(0.026, 0.0385, K), wr: sph(0.0265, K), hand: h }; });
+    this.makeHead(K, H, dark, helmet); if (!helmet) this.setHair(0);
     this.cue = noCue ? new T.Group() : makeCue(butt); add(this.cue);
     // 손에 드는 것들
     const cig = this.cig = new T.Group(); cig.add(mesh(new T.CylinderGeometry(0.0039, 0.0039, 0.05, 10), std('#f7f4ec', 0.8), 0, 0.045, 0), mesh(new T.CylinderGeometry(0.0039, 0.0039, 0.022, 10), std('#d08a3e', 0.8), 0, 0.01, 0));
@@ -80,9 +106,9 @@ export class Person {
   }
   makeHead(K, H, dark, helmet) {
     const h = this.head = new T.Group(); this.root.add(h); const put = (o, p = h) => { p.add(o); return o; };
-    const skull = put(mesh(new T.SphereGeometry(0.105, 28, 22), K)); skull.scale.set(0.88, 1.16, 1); const jaw = put(mesh(new T.SphereGeometry(0.075, 20, 16), K, 0, -0.062, 0.018)); jaw.scale.set(0.95, 0.85, 1);
+    const skull = put(mesh(new T.SphereGeometry(0.105, 28, 22), K)); skull.scale.set(0.88, 1.16, 1); const jaw = put(mesh(new T.SphereGeometry(0.075, 20, 16), K, 0, -0.062, 0.008)); jaw.scale.set(0.95, 0.85, 0.97);
     const cap = put(mesh(new T.SphereGeometry(helmet ? 0.128 : 0.113, 28, 18, 0, 7, 0, 1.75), H)); cap.scale.set(0.94, 1.14, 1.05); cap.position.set(0, 0.016, -0.012); cap.rotation.x = -0.42;
-    if (!helmet) for (let i = 0; i < 6; i++) { const f = put(mesh(new T.ConeGeometry(0.021, 0.05, 7), H, -0.05 + i * 0.02, 0.082 - Math.abs(i - 2.5) * 0.004, 0.083)); f.rotation.x = 2.7; }
+    this.cap = cap; put(this.hairG = new T.Group()); put(this.faceG = new T.Group()); put(this.hatG = new T.Group());
     const nose = put(mesh(new T.ConeGeometry(0.0135, 0.036, 10), K, 0, -0.014, 0.106)); nose.rotation.x = -0.35;
     this.eyes = []; this.brows = [];
     for (const s of [-1, 1]) {
@@ -93,6 +119,59 @@ export class Person {
     this.mouths = { plain: put(box(0.036, 0.005, 0.006, dark, 0, -0.057, 0.0935, false)), happy: arc(0.024, false), sad: arc(0.02, true), open: put(mesh(new T.SphereGeometry(0.015, 14, 12), dark, 0, -0.06, 0.087, false)) };
     this.mouths.open.scale.set(1, 1.3, 0.5);
     this.sauce = new T.Group(); h.add(this.sauce); const bl = std('#25100a', 0.3); for (let i = 0; i < 11; i++) { const a = i * 0.57 + 0.3; this.sauce.add(mesh(new T.SphereGeometry(0.0045 + (i % 3) * 0.0018, 8, 6), bl, Math.cos(a) * 0.029, -0.057 + Math.sin(a) * 0.017, 0.0915 - Math.abs(Math.cos(a)) * 0.007, false)); } this.sauce.visible = false;
+  }
+  // 차림새를 갈아입힌다. look 은 looks.js 의 번호 목록
+  dress(look) {
+    const key = look.join(); if (this.lookKey === key) return; this.lookKey = key; if (this.mats) { for (const m of this.mats) { m.transparent = false; m.depthWrite = true; m.opacity = 1; m.needsUpdate = true; } this.mats = null; }
+    const o = readLook(look), { S, V, P, K, H, B, U } = this.cloth, c = o.topColor, long = o.top === 2 || o.top === 5;
+    K.color.set(o.skin); H.color.set(o.hairColor); this.cue.userData.butt?.color.set(o.cue); wear(P, o.pants);
+    if (o.top === 0) { wear(V, c, weave('vest', c)); wear(S, '#e9e4d8'); wear(U, '#e9e4d8'); }
+    if (o.top === 1) { wear(V, c); wear(S, c); wear(U, c); }
+    if (o.top === 2) { wear(V, c, weave('zip', c)); wear(S, c); wear(U, c, weave('track', c)); wear(P, c, weave('track', c)); }
+    if (o.top === 3) { wear(V, c, weave('tank', o.skin)); wear(S, o.skin); wear(U, o.skin); }
+    if (o.top === 4) for (const m of [V, S, U]) wear(m, c, weave('aloha', c));
+    if (o.top === 5) for (const m of [V, S, U, P]) wear(m, c, weave('camo', '#56603a'));
+    this.collar.material = o.top === 3 ? K : S; this.hipM.material = this.legs[0].knee.material = this.legs[1].knee.material = this.legs[0].seat.material = this.legs[1].seat.material = o.top === 2 ? S : P;
+    for (const a of this.arms) { a.cuff.material = a.low.material = long ? U : K; a.el.material = long ? S : K; const w = long ? 1.18 : 1; for (const m of [a.cuff, a.low]) m.scale.x = m.scale.z = w; a.el.scale.setScalar(long ? 1.14 : 1); }
+    this.setShoes(o.shoes, K, B); this.setHair(o.hair, o.hat); this.setFace(o.face, H); this.setHat(o.hat, o.top === 5 ? '#4d5636' : c);
+  }
+  static empty(g) { g.traverse(m => m.geometry?.dispose()); g.clear(); }
+  setShoes(kind, K, B) {
+    for (const { shoe } of this.legs) {
+      Person.empty(shoe); const foot = (m, r = 0.045) => { const s = mesh(new T.CapsuleGeometry(r, 0.15, 6, 14), m); s.rotation.x = Math.PI / 2; s.scale.z = 0.75; shoe.add(s); return s; };
+      if (kind === 0) { foot(B); shoe.add(box(0.092, 0.016, 0.24, B, 0, -0.03, 0)); }
+      if (kind === 1) { const w = std('#eceae2', 0.7), r = std('#c23b2e', 0.6); foot(w, 0.047); shoe.add(box(0.1, 0.022, 0.25, std('#c9c6bb', 0.8), 0, -0.028, 0)); for (const z of [0, 0.03, 0.06]) shoe.add(box(0.05, 0.006, 0.01, r, 0, 0.034, z)); }
+      if (kind === 2) {
+        foot(K, 0.041).position.y = 0.004; shoe.add(box(0.1, 0.022, 0.27, std('#1c2a4a', 0.7), 0, -0.028, 0));
+        const navy = std('#1c2a4a', 0.6), white = std('#f4f2ea', 0.6), band = (r, len, m, z) => { const b = mesh(new T.CylinderGeometry(r, r, len, 18, 1, true, -Math.PI / 2, Math.PI), m, 0, 0, z); m.side = T.DoubleSide; b.rotation.x = -Math.PI / 2; b.scale.z = 0.86; shoe.add(b); };
+        band(0.0505, 0.085, navy, 0.035); for (const z of [0.01, 0.035, 0.06]) band(0.052, 0.011, white, z);
+      }
+    }
+  }
+  setHair(kind, hat = 0) {
+    const g = this.hairG, H = this.cloth.H, put = (m, sx = 1, sy = 1, sz = 1) => { m.scale.set(sx, sy, sz); g.add(m); return m; }; Person.empty(g); this.cap.visible = kind !== 5;
+    if ((kind === 0 || kind === 3 || kind === 4) && hat !== 1) for (let i = 0; i < 6; i++) put(mesh(new T.ConeGeometry(0.021, 0.05, 7), H, -0.05 + i * 0.02, 0.082 - Math.abs(i - 2.5) * 0.004, 0.083)).rotation.x = 2.7;
+    if (kind === 1) { put(mesh(new T.SphereGeometry(0.117, 30, 16, 0, 7, 0, 1.38), H, 0, 0.022, -0.002), 0.98, 1.1, 1.02); put(mesh(new T.CylinderGeometry(0.1155, 0.114, 0.03, 30, 1, true, 0, 7), H, 0, 0.032, -0.002), 0.98, 1, 1.02).material.side = T.DoubleSide; }
+    if (kind === 2) for (let i = 0; i < 90; i++) { // 머리통 위에 고르게 뿌린다. 얼굴은 비운다
+      const y = 1 - (i + 0.5) / 90 * 1.45, a = i * 2.39996, r = Math.sqrt(Math.max(0, 1 - y * y)), x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (z > 0.3 && y < 0.62 || hat === 1 && y > 0.3) continue; put(mesh(new T.SphereGeometry(0.03 + (i % 3) * 0.004, 9, 7), H, x * 0.112, 0.022 + y * 0.128, -0.008 + z * 0.115));
+    }
+    if (kind === 3) { put(mesh(new T.CapsuleGeometry(0.075, 0.17, 6, 16), H, 0, -0.085, -0.065), 1.15, 1, 0.52); for (const s of [-1, 1]) put(mesh(new T.CapsuleGeometry(0.02, 0.16, 5, 10), H, s * 0.093, -0.045, 0.012), 0.8, 1, 1.5); }
+    if (kind === 4) { put(mesh(new T.TorusGeometry(0.018, 0.008, 8, 14), std('#d8443a', 0.5), 0, 0.055, -0.128)); const t = put(mesh(new T.CapsuleGeometry(0.026, 0.13, 6, 12), H, 0, -0.02, -0.158), 1, 1, 0.9); t.rotation.x = 0.22; put(mesh(new T.SphereGeometry(0.034, 12, 10), H, 0, 0.056, -0.142)); }
+    if (kind === 5) { for (const s of [-1, 1]) for (let i = 0; i < 4; i++) put(mesh(new T.SphereGeometry(0.03, 10, 8), H, s * (0.084 - i * 0.017), -0.004 - i * 0.004, -0.028 - i * 0.022), 0.62, 1.15, 0.9); if (hat !== 1) for (const s of [-1, 0, 1]) { const m = put(mesh(new T.TorusGeometry(0.03, 0.0014, 5, 12, 2), H, s * 0.012, 0.115, 0)); m.rotation.y = Math.PI / 2 + s * 0.3; } }
+  }
+  setFace(kind, H) {
+    const g = this.faceG, add = m => { g.add(m); return m; }; Person.empty(g);
+    if (kind === 1 || kind === 2) {
+      const f = std('#1b1a1d', 0.25); for (const s of [-1, 1]) { add(mesh(new T.TorusGeometry(0.0245, 0.0026, 8, 24), f, s * 0.037, 0.014, 0.108, false)); if (kind === 2) add(mesh(new T.CylinderGeometry(0.0245, 0.0245, 0.003, 24).rotateX(Math.PI / 2), std('#08080a', 0.08, 0.3), s * 0.037, 0.014, 0.108, false)); const leg = add(box(0.003, 0.004, 0.115, f, s * 0.079, 0.018, 0.054, false)); leg.rotation.y = s * -0.33; }
+      add(box(0.026, 0.004, 0.004, f, 0, 0.018, 0.109, false));
+    }
+    if (kind === 3) for (const s of [-1, 1]) { const m = add(mesh(new T.CapsuleGeometry(0.0075, 0.02, 5, 10), H, s * 0.0145, -0.0405, 0.0985, false)); m.rotation.z = s * 1.25; }
+  }
+  setHat(kind, color) {
+    const g = this.hatG; Person.empty(g);
+    if (kind === 1) { const m = std(color, 0.85); m.side = T.DoubleSide; const c = mesh(new T.SphereGeometry(0.122, 28, 14, 0, 7, 0, 1.5), m, 0, 0.034, -0.006); c.scale.set(0.96, 1.02, 1.04); const b = mesh(new T.CylinderGeometry(0.1, 0.1, 0.006, 26, 1, false, -Math.PI / 2, Math.PI), m, 0, 0.046, 0.092); b.scale.set(0.92, 1, 0.95); b.rotation.x = 0.16; g.add(c, b, mesh(new T.SphereGeometry(0.009, 10, 8), m, 0, 0.158, -0.006)); }
+    if (kind === 2) { const m = std('#f1eee4', 0.95), b = mesh(new T.CylinderGeometry(0.119, 0.121, 0.034, 28, 1, true), m, 0, 0.066, -0.008); m.side = T.DoubleSide; b.scale.set(0.95, 1, 1.02); b.rotation.x = -0.12; g.add(b); for (const s of [-1, 1]) { const k = mesh(new T.CapsuleGeometry(0.013, 0.05, 5, 10), m, s * 0.016, 0.03, -0.136); k.rotation.z = s * 0.45; k.scale.z = 0.5; g.add(k); } }
   }
   static limb(m, a, b, right) {
     const d = b.clone().sub(a), len = d.length() || 1e-4; d.divideScalar(len);
@@ -131,7 +210,7 @@ export class Person {
     const chest = at(hf * 0.5 + lean, Math.max(hy + 0.12, hy + rise) + (low > 0.5 ? 0.04 : 0), -0.03 * L + tw * 0.13), tv = chest.clone().sub(hip).normalize();
     const neck0 = chest.clone().addScaledVector(tv, 0.1), headP = chest.clone().add(at(0, 0, 0).sub(base)).addScaledVector(f, lerp(0.03, 0.2, low) + near * 0.05 + bow * 0.12).addScaledVector(UP, lerp(0.26, 0.17, low) - bow * 0.14 - near * 0.02).addScaledVector(r, 0.05 * L + tw * 0.07);
     Person.limb(this.torso, hip.clone().addScaledVector(tv, 0.02), neck0, r); this.torso.position.copy(hip).addScaledVector(tv, 0.02); this.torso.scale.z = 0.64;
-    this.hipM.position.copy(hip); basis(this.hipM, r, UP, r.clone().cross(UP)); this.hipM.scale.set(1, 0.72, 0.72);
+    this.hipM.position.copy(hip); basis(this.hipM, r, UP, r.clone().cross(UP)); this.hipM.scale.set(1.06, 0.86, 0.78);
     Person.limb(this.belt, hip.clone().addScaledVector(tv, 0.005), hip.clone().addScaledVector(tv, 0.04), r); this.belt.scale.set(1, 1, 0.66);
     this.collar.position.copy(neck0).addScaledVector(tv, -0.012); this.collar.quaternion.setFromUnitVectors(V3(0, 0, 1), tv); Person.limb(this.neck, neck0.clone().addScaledVector(tv, -0.03), headP, r);
     this.head.position.copy(headP);
@@ -145,7 +224,7 @@ export class Person {
       const l = this.legs[i], st = (s > 0 ? sw : -sw) * (1 - L) * (1 - S), lift = Math.max(0, s > 0 ? Math.cos(this.phase) : -Math.cos(this.phase)) * 0.07 * this.move + (s > 0 ? Math.max(0, far - 0.5) * 0.9 : 0); // 아주 멀면 한 발이 들린다
       const foot = at(lerp(st + L * (s > 0 ? -0.26 : 0.16) - Math.max(0, s > 0 ? far - 0.5 : 0) * 0.5, 0.45, S), 0.05 + lift, s * (0.1 + 0.05 * L + crouch * 0.09 + S * 0.02)), top = hip.clone().addScaledVector(r, s * 0.082);
       const knee = Person.bend(top, foot.clone().add(V3(0, 0.03, 0)), 0.46, 0.46, f.clone().addScaledVector(r, s * crouch * 0.6).addScaledVector(UP, S * 0.7));
-      Person.limb(l.up, knee, top, r); Person.limb(l.low, foot, knee, r); l.knee.position.copy(knee); l.shoe.position.copy(foot).addScaledVector(f, 0.05).y -= 0.012; l.shoe.rotation.set(lift * 2.2, Math.atan2(f.x, f.z), 0, 'YXZ');
+      Person.limb(l.up, knee, top, r); Person.limb(l.low, foot, knee, r); l.knee.position.copy(knee); l.seat.position.copy(top); l.shoe.position.copy(foot).addScaledVector(f, 0.05).y -= 0.012; l.shoe.rotation.set(lift * 2.2, Math.atan2(f.x, f.z), 0, 'YXZ');
     });
     this.reach({ dt, L, S, at, f, r, chest, headP, act, k, on, is, sw, bob, near, eating, b, t, tv });
     this.headPos = headP;
@@ -251,7 +330,7 @@ export class Person {
     this.first = kind === 'arms' || kind === 'stand'; const stand = kind === 'stand'; if (stand) kind = 'arms';
     this.root.visible = kind !== 'none'; const full = kind === 'full', arms = full || kind === 'arms';
     for (const m of [this.torso, this.collar, this.neck, this.head]) m.visible = full; for (const m of [this.hipM, this.belt]) m.visible = full;
-    const sit = this.sit > 0.5; this.legs.forEach(l => { l.up.visible = l.low.visible = l.knee.visible = l.shoe.visible = full || (sit && arms); });
+    const sit = this.sit > 0.5; this.legs.forEach(l => { l.up.visible = l.low.visible = l.knee.visible = l.seat.visible = l.shoe.visible = full || (sit && arms); });
     this.arms.forEach((a, i) => { a.sh.visible = full; const hide = kind === 'arms' && i === 1 && (this.aim?.theta > 0.45 || (stand && this.act?.kind !== 'chalk')); a.up.visible = a.cuff.visible = full || (arms && !stand && !(this.aim && i === 1)); a.hand.g.visible = arms && !(stand && hide); a.el.visible = a.low.visible = a.wr.visible = arms && !hide; });
     if (!arms || (stand && this.act?.kind !== 'chalk')) this.cueOff = true; else this.cueOff = false;
   }

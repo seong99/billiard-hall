@@ -58,6 +58,9 @@ fieldset{border:0;padding:0;margin:0 0 14px}legend{padding:0 0 6px;font-weight:7
 .go{display:flex;flex-wrap:wrap;gap:8px}.go .main{flex:1}
 #code{font:400 54px/1.1 "Do Hyeon",sans-serif;letter-spacing:.08em;margin:4px 0 10px;user-select:text;-webkit-user-select:text}
 #book{list-style:none;padding:0;margin:0 0 8px;user-select:text;-webkit-user-select:text}
+#wear{margin:12px 12px 12px auto;width:390px;height:calc(100% - 24px);padding:0;display:none;grid-template-rows:auto auto minmax(0,1fr) auto}#wear[open]{display:grid}#wear::backdrop{background:none}
+#wearTop{padding:14px 16px 10px;align-items:center}#wearTop h2{margin:0;flex:1}#wearWho{padding:0 16px 12px;border-bottom:1px solid var(--line)}#wearWho button{flex:1}#wearWho [aria-pressed=true]{background:#b7430c;border-color:#e98042;font-weight:700}
+#parts{overflow:auto;padding:14px 16px 0}#wearEnd{padding:12px 16px;border-top:1px solid var(--line)}.pick .color{flex:0 0 46px}.pick .color span{border-width:2px}.pick .color input:checked+span{border:4px solid #ffc98a}
 dialog li{margin-bottom:7px}dialog ol{padding-left:22px;margin:0 0 14px}dialog p{margin:0 0 12px}
 #load{position:fixed;inset:0;display:grid;place-content:center;gap:12px;background:var(--bg);z-index:5;text-align:center}
 @media(max-width:760px),(max-height:520px){.say{font-size:14px;padding:5px 9px;max-width:200px}}
@@ -67,7 +70,9 @@ dialog li{margin-bottom:7px}dialog ol{padding-left:22px;margin:0 0 14px}dialog p
  #tip{width:64px;height:64px}#lift{width:78px;height:64px}#stick{bottom:70px}h1{font-size:36px}dialog{padding:16px}
 }
 @media(max-width:760px) and (min-height:521px){#chatList{left:6px;right:auto;top:calc(116px + env(safe-area-inset-top));justify-content:flex-start}#play:has(#stroke:not([hidden])) #acts{justify-content:flex-end}}
+@media(max-width:760px) and (min-height:521px){#wear{margin:auto 0 0;width:100%;max-width:none;height:56%;border-radius:8px 8px 0 0}#wearTop{padding:8px 12px}#wearWho{padding:0 12px 8px}#parts{padding:10px 12px 0}#wearEnd{padding:8px 12px calc(8px + env(safe-area-inset-bottom))}}
 @media(max-height:520px){
+ #wear{margin:6px 6px 6px auto;width:52%;height:calc(100% - 12px);padding:0}#wearTop{padding:6px 12px}#wearWho{padding:0 12px 6px}#wearEnd{padding:6px 12px}
  #top{flex-direction:row;padding:6px}#score{width:40vw}#tools{margin-left:auto;flex-wrap:nowrap;gap:5px}#tools button{padding:0 9px}
  #stroke{grid-template-columns:auto auto minmax(0,1fr) auto;padding:4px 8px}#power{grid-column:auto;grid-row:auto;height:52px}#tip{width:58px;height:58px}#lift{width:70px;height:58px}#low{gap:5px;padding:0 6px 6px;max-width:none}
  #play:has(#stroke:not([hidden])) #acts{justify-content:flex-end}#stick{bottom:14px;left:calc(14px + env(safe-area-inset-left))}
@@ -108,13 +113,14 @@ dialog li{margin-bottom:7px}dialog ol{padding-left:22px;margin:0 0 14px}dialog p
     <label id="betBox">내기<select id="bet"><option value="none">안 함 (요금 반반)</option><option value="fee">게임비</option><option value="food">짜장면</option><option value="both">게임비와 짜장면</option></select></label>
     <label id="nickBox">이름<input id="nick" maxlength="10" autocomplete="off" placeholder="최대 10자"></label>
   </div>
-  <div id="soloGo" class="go"><button class="main" id="go">시작</button><button id="help">하는 법</button><button id="resume" hidden>계속하기</button></div>
+  <div id="soloGo" class="go"><button class="main" id="go">시작</button><button id="dress">꾸미기</button><button id="help">하는 법</button><button id="resume" hidden>계속하기</button></div>
   <div id="netGo" hidden>
     <div class="go" style="margin-bottom:10px"><button class="main" id="make">방 만들기</button></div>
     <div class="row"><label>방 코드<input id="codeIn" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="숫자 5자리"></label></div>
-    <div class="go"><button id="enter">코드로 들어가기</button><button id="help2">하는 법</button><claude-share></claude-share></div>
+    <div class="go"><button id="enter">코드로 들어가기</button><button id="dress2">꾸미기</button><button id="help2">하는 법</button><claude-share></claude-share></div>
     <p id="netMsg" style="margin:12px 0 0" aria-live="polite"></p>
   </div>
+  <div class="go"><button id="back" style="flex:1;margin-top:10px" hidden>치던 판으로 돌아가기</button></div>
 </dialog>
 <dialog id="lobby"><h2>방 코드</h2><p id="code"></p><p><span class="onweb">초대 링크를 친구에게 보내세요. 로그인이나 설치 없이 누르기만 하면 들어올 수 있습니다. 친구가 들어오면 바로 시작합니다.</span><span class="inapp">친구에게 이 게임 링크와 코드를 알려 주세요. 친구가 들어오면 바로 시작합니다. 링크를 열 수 있게 하려면 아래 공유에서 친구를 초대해야 합니다.</span></p><div class="go"><claude-share></claude-share><button id="send" class="main">친구에게 보내기</button><button id="copy">코드 복사</button><button id="leave">나가기</button></div></dialog>
 <dialog id="hallBox"><h2>당구장</h2>
@@ -132,12 +138,19 @@ dialog li{margin-bottom:7px}dialog ol{padding-left:22px;margin:0 0 14px}dialog p
   <li>큐 그림을 위로 끌면 큐 뒤를 듭니다. 많이 들고 옆을 치면 공이 휘는 맛세이가 됩니다.</li>
   <li>힘 막대를 오른쪽으로 끌었다 놓으면 칩니다. 스페이스를 눌렀다 떼도 됩니다. 취소는 Esc 입니다.</li>
   <li>4구는 내 수구로 빨간 공 두 개를 다 맞히면 1개입니다. 상대 수구를 맞히거나 아무것도 못 맞히면 파울로 1개가 늘어납니다. 수지만큼 다 치면 쓰리쿠션으로 마무리해야 이깁니다.</li>
+  <li>처음 화면의 꾸미기에서 옷, 머리, 신발, 큐 색을 고릅니다. 온라인 상대에게도 그대로 보입니다.</li>
   <li>3구는 상대 공과 빨간 공을 둘 다 맞히되, 두 번째 공에 닿기 전에 내 공이 쿠션에 세 번 이상 닿아야 1점입니다. 첫 공은 빨간 공부터 맞혀야 합니다. 정한 점수를 먼저 다 치면 이깁니다.</li>
   <li>포켓볼은 1번부터 7번 또는 9번부터 15번을 다 넣고 8번을 넣으면 이깁니다. 파울하면 상대가 흰 공을 옮겨 놓고 칩니다.</li>
   <li>상대가 칠 때 겐세이를 한 차례에 두 번 넣을 수 있습니다. 종류를 골라 넣고, 안 통할 때도 있습니다.</li>
 <li>짜장면을 시키면 배달원이 가져옵니다. 소파에 앉아 먹다가 내 차례가 되면 일어나세요. 너무 늦게 먹으면 면이 붑니다.</li>
 <li>내기를 걸면 진 사람이 게임비나 짜장면을 냅니다. 게임비 내기는 반씩 낼 요금의 절반을, 짜장면 내기는 7,000원을 따거나 잃은 것으로 적습니다. 장부는 이 기기에만 적히고 진짜 돈은 오가지 않습니다. 온라인에서는 방장이 고른 내기로 합니다.</li>
 </ol><div class="go"><button class="main" data-close>닫기</button></div></dialog>
+<dialog id="wear" aria-label="꾸미기">
+  <div class="go" id="wearTop"><h2>꾸미기</h2><button id="wearBack">뒷모습</button><button id="wearRandom">아무거나</button></div>
+  <div class="go" id="wearWho"><button aria-pressed="true">나</button><button aria-pressed="false">컴퓨터, 2번 선수</button></div>
+  <div id="parts"></div>
+  <div class="go" id="wearEnd"><button class="main" data-close>다 입었다</button></div>
+</dialog>
 <dialog id="over"><h2 id="overT"></h2><p id="overP"></p><p id="overBook"></p><div class="go"><button class="main" id="again">한 판 더</button><button id="overRep">마지막 공 다시 보기</button><button id="home">처음으로</button></div></dialog>
 <div id="load"><h1>우리동네 당구장</h1><p id="loadP">당구대를 닦고 있습니다</p></div>
 <script type="module" src="game.js"></script>

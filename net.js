@@ -1,6 +1,7 @@
 // 방 코드로 만나는 온라인 대전. 상대에게는 "지금 상태"만 보내므로 중간에 메시지를 놓쳐도 다시 맞춰진다.
 import { TABLES, HALF_L, HALF_W } from './physics.js';
 import * as relay from './relay.js';
+import { openLook } from './looks.js';
 
 const num = (v, lo, hi) => typeof v === 'number' && isFinite(v) ? Math.max(lo, Math.min(hi, v)) : null;
 const int = (v, lo, hi) => { const n = num(v, lo, hi); return n === null ? null : Math.round(n); };
@@ -51,7 +52,7 @@ export class Online {
     if (!api) throw new Error('off');
     this.room = await api.join('billiards-' + code);
     this.code = code; this.seat = host ? 0 : 1; this.host = host;
-    this.send({ role: host ? 'host' : 'guest', nick: info.nick, handi: info.handi, handi3: info.handi3 });
+    this.send({ role: host ? 'host' : 'guest', nick: info.nick, handi: info.handi, handi3: info.handi3, look: info.look });
     this.stop = this.room.onPeers(c => this.peers(c.peers), () => this.on.lost());
   }
   send(patch) { this.room?.presence(patch).catch(() => {}); }
@@ -73,7 +74,7 @@ export class Online {
     }
     const was = this.other; this.other = o ? o.peer : null;
     if (o) {
-      const p = o.presence, who = { nick: text(p.nick, 10) || '상대', handi: int(p.handi, 1, 50) || 10, handi3: int(p.handi3, 1, 50) || 5 };
+      const p = o.presence, who = { nick: text(p.nick, 10) || '상대', handi: int(p.handi, 1, 50) || 10, handi3: int(p.handi3, 1, 50) || 5, look: openLook(p.look) };
       if (was !== this.other) this.on.join(who);
       this.on.data({
         who, pose: openPose(p.pose),

@@ -5,7 +5,8 @@ import { plan as think, spoil, aiPlace } from './ai.js';
 import { createHall, EDGE, BED, MENU, pos, seatAt } from './scene.js';
 import { Online, makeCode, packGame, BETS } from './net.js';
 import * as snd from './sound.js';
-import { TALK, CALLS, SAY, CHAT, ANSWER } from './lines.js';
+import { TALK, CALLS, SAY, CHAT, ANSWER, SPOT } from './lines.js';
+import { PARTS, DEFAULT, openLook, randomLook, hides } from './looks.js';
 
 const $ = id => document.getElementById(id);
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -17,6 +18,7 @@ const coarse = matchMedia('(pointer: coarse)').matches;
 
 const prefs = { game: 'sagu', mode: 'ai', level: 'normal', h0: 10, h1: 10, t0: 5, t1: 5, bet: 'fee', nick: '', guide: 'long', sound: 'on' };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('hall-prefs'))); } catch { /* 저장된 설정이 없다 */ }
+const looks = [0, 1].map(i => openLook(prefs.looks?.[i]) || [...DEFAULT[i]]); // 나, 상대
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 저장이 막힌 브라우저 */ } };
 
 const hall = createHall($('view')), { T, camera, people, boss, rider } = hall;
@@ -329,6 +331,38 @@ function drawBook() {
   for (const [k, r] of list) { const li = document.createElement('li'), b = document.createElement('b'); b.textContent = k; li.append(b, ' ' + bookLine(r)); $('book').append(li); }
 }
 
+// ---------- 꾸미기 ----------
+let dressing = null;
+// 온라인에서는 받은 차림을 상대에게 입힌다. 나와 똑같이 입고 왔으면 헷갈리지 않게 기본 옷을 준다
+function wearLooks(other) {
+  const me = seat(); if (g?.mode !== 'online') { looks.forEach((v, i) => hall.setLook(i, v)); return; }
+  hall.setLook(me, looks[0]); if (other !== undefined) theirs = other;
+  const v = theirs || DEFAULT[1]; hall.setLook(1 - me, v.join() === looks[0].join() ? DEFAULT[v.join() === DEFAULT[1].join() ? 0 : 1] : v);
+}
+let theirs = null;
+function openWear() { readForm(); $('start').close(); dressing = { who: 0, back: false, turn: Math.PI, t: 0 }; $('wear').showModal(); drawWear(); }
+function drawWear() {
+  const v = looks[dressing.who], off = hides(v); hall.model(v);
+  document.querySelectorAll('#wearWho button').forEach((b, i) => { b.setAttribute('aria-pressed', i === dressing.who); });
+  $('parts').replaceChildren(...PARTS.map((p, i) => {
+    const f = document.createElement('fieldset'), l = document.createElement('legend'), d = document.createElement('div'); l.textContent = p.name; d.className = 'pick'; f.hidden = !!off[p.key]; f.append(l, d);
+    (p.list || p.colors).forEach((x, n) => {
+      const la = document.createElement('label'), r = document.createElement('input'), s = document.createElement('span'); r.type = 'radio'; r.name = 'w-' + p.key; r.value = n; r.checked = v[i] === n;
+      if (p.colors) { la.className = 'color'; s.style.background = x; r.setAttribute('aria-label', p.names[n]); la.title = p.names[n]; } else s.textContent = x;
+      r.addEventListener('change', () => { v[i] = n; const h = hides(v); PARTS.forEach((q, k) => { $('parts').children[k].hidden = !!h[q.key]; }); if (['hair', 'hairColor'].includes(p.key)) dressing.t = 0; hall.model(v); saveLooks(); });
+      la.append(r, s); d.append(la);
+    }); return f;
+  }));
+}
+function saveLooks() { prefs.looks = looks; store('hall-prefs', prefs); wearLooks(); net?.send({ look: looks[0] }); }
+function closeWear() { dressing = null; hall.model(null); snap = true; saveLooks(); if (!live()) showStart(); }
+function dressCamera(dt) {
+  const W = innerWidth, H = innerHeight, d = dressing, p = hall.model(looks[d.who]), side = W > 760 || H <= 520, r = $('wear').getBoundingClientRect(); d.t += dt;
+  const want = Math.PI + (d.back ? Math.PI : 0) + Math.sin(d.t * 0.7) * 0.55; d.turn += (want - d.turn) * Math.min(1, dt * 5); p.yaw = d.turn; p.lookAt = null;
+  camera.up.set(0, 1, 0); eye.set(0.35, 1.6, -0.2); at.set(3.1, 0.93, -0.2); const fov = side ? 42 : 42 / Math.max(0.4, r.top / H); if (camera.fov !== Math.min(88, fov)) { camera.fov = Math.min(88, fov); camera.updateProjectionMatrix(); }
+  camera.setViewOffset(W, H, side ? (W - r.left) / 2 : 0, side ? 0 : (H - r.top) / 2, W, H); lifted = 0; camera.position.copy(eye); camera.lookAt(at);
+}
+
 // ---------- 컴퓨터 ----------
 async function aiTurn() {
   const id = token, gone = () => id !== token, man = people[1];
@@ -509,6 +543,7 @@ function drawGuide() {
 // ---------- 카메라 ----------
 const eye = new T.Vector3(0, 1.7, 3), at = new T.Vector3(0, 0.8, 0); let snap = true, lifted = 0, lowH = 200;
 function moveCamera(dt) {
+  if (dressing) return dressCamera(dt);
   if (replay) return replayCamera(dt);
   const W = innerWidth, H = innerHeight, tall = W < H; let e, l;
   camera.up.set(0, 1, 0);
@@ -726,12 +761,14 @@ function takePending() {
 const netOn = {
   join(who) {
     names[net.seat] = prefs.nick || '나'; names[1 - net.seat] = who.nick; $('lobby').close(); $('start').close(); $('netMsg').textContent = '';
+    theirs = who.look; if (g?.mode === 'online') wearLooks(who.look);
     if (net.host && (!g || g.mode !== 'online')) startOnline(who);
     else if (g && g.mode === 'online') { scoreboard(); nextTurn(`${who.nick} 들어왔습니다`); }
   },
   data(d) {
     if (d.st && d.st.n > netN) { pendingState = d.st; takePending(); }
     if (!g || g.mode !== 'online') return;
+    if (d.who.look && d.who.look.join() !== theirs?.join()) wearLooks(d.who.look);
     const o = 1 - net.seat, man = people[o];
     if (d.pose) {
       if (man.smoke !== d.pose.smoke) { man.smoke = d.pose.smoke; if (man.smoke) snd.play('lighter'); }
@@ -769,7 +806,7 @@ async function openRoom(host) {
   readForm(); closeNet(); g = null; $('make').disabled = $('enter').disabled = true; $('netMsg').textContent = '연결하는 중입니다';
   const n = new Online(netOn); net = n;
   try {
-    await n.open(code, host, { nick: prefs.nick || (host ? '방장' : '손님'), handi: prefs.h0, handi3: prefs.t0 });
+    await n.open(code, host, { nick: prefs.nick || (host ? '방장' : '손님'), handi: prefs.h0, handi3: prefs.t0, look: looks[0] });
     $('netMsg').textContent = host ? '' : '방에 들어갔습니다. 방장을 기다리는 중입니다';
     if (host && !n.other) { $('code').textContent = code; $('start').close(); $('lobby').showModal(); }
   } catch (e) {
@@ -798,19 +835,22 @@ function form() {
   $('lvBox').hidden = m !== 'ai'; $('h0Box').hidden = !s; $('h1Box').hidden = !s || m === 'solo' || m === 'online'; $('nickBox').hidden = m !== 'online'; $('soloGo').hidden = m === 'online'; $('netGo').hidden = m !== 'online';
   $('h0Name').textContent = m === 'two' ? `1번 선수 ${w}` : `내 ${w}`; $('h1Name').textContent = m === 'two' ? `2번 선수 ${w}` : `컴퓨터 ${w}`;
 }
+const live = () => g && g.winner === null && phase !== 'idle'; // 치던 판이 뒤에 그대로 있다
 function showStart() {
   for (const n of ['game', 'mode']) { const el = document.querySelector(`input[name=${n}][value=${prefs[n]}]`); if (el) el.checked = true; }
   $('level').value = prefs.level; handiFor = ''; handiList(prefs.game); $('bet').value = prefs.bet; $('nick').value = prefs.nick;
-  $('resume').hidden = !readSave(); form(); if (!$('start').open) $('start').showModal();
+  $('back').hidden = !live(); $('resume').hidden = live() || !readSave(); form(); if (!$('start').open) $('start').showModal();
 }
+const spotted = new Set(); // 옷차림 참견은 한 번씩만 한다
 function begin() {
   names.splice(0, 2, ...(g.mode === 'ai' ? ['나', '컴퓨터'] : g.mode === 'two' ? ['1번 선수', '2번 선수'] : g.mode === 'solo' ? ['나', ''] : names));
-  stopReplay(); rec = null; history = []; clearTable(); chalk.fill(1); hit = null; phase = 'walk'; snap = true;
+  wearLooks(); stopReplay(); rec = null; history = []; clearTable(); chalk.fill(1); hit = null; phase = 'walk'; snap = true;
   $('start').close(); $('over').close(); $('play').hidden = false; view = 'me';
   hall.setGame(g.game, g.balls); hall.roof(true);
   const a = people[0], b = people[1]; [a.x, a.y] = [-PX - 0.25, -0.45]; [b.x, b.y] = g.mode === 'online' ? [PX + 0.25, 0.45] : [-0.6, PY + 0.45];
   for (const p of [a, b]) { p.yaw = Math.atan2(-p.y, -p.x); p.aim = null; p.lean = 0; p.goal = null; p.sitting = p.smoke = false; p.sit = p.bite = 0; p.bowl = p.act = null; p.sauce.visible = false; p.actId = undefined; p.mood = 'plain'; }
   setTimeout(() => { if (g) { boss.do('wave', 1.8); bubble(2, pickOne(SAY.hello)); } }, 900);
+  const seen = PARTS.flatMap((p, i) => SPOT[p.key]?.[looks[0][i]] || []).filter(v => !spotted.has(v)); if (seen.length) setTimeout(() => { if (g?.shots === 0) { const v = pickOne(seen); spotted.add(v); bubble(2, v); } }, 5200);
   look.yaw = people[seat()].yaw; look.goal = null;
 }
 function save() { if (g && g.mode !== 'online') store('hall-save', g.winner === null ? { v: 1, g, bill, level: prefs.level } : null); }
@@ -831,7 +871,11 @@ $('send').addEventListener('click', () => { navigator.share({ title: '우리동�
 $('copy').addEventListener('click', () => { navigator.clipboard?.writeText(link()).then(() => { $('copy').textContent = '복사했습니다'; setTimeout(() => { $('copy').textContent = web ? '초대 링크 복사' : '코드 복사'; }, 1500); }, () => {}); });
 for (const id of ['help', 'help2']) $(id).addEventListener('click', () => $('rules').showModal());
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
-$('menuBtn').addEventListener('click', showStart);
+$('menuBtn').addEventListener('click', showStart); $('back').addEventListener('click', () => { $('start').close(); });
+for (const id of ['dress', 'dress2']) $(id).addEventListener('click', openWear); $('wear').addEventListener('close', () => { if (dressing) closeWear(); });
+$('wearBack').addEventListener('click', () => { dressing.back = !dressing.back; dressing.t = 0; $('wearBack').textContent = dressing.back ? '앞모습' : '뒷모습'; });
+$('wearRandom').addEventListener('click', () => { looks[dressing.who].splice(0, PARTS.length, ...randomLook()); drawWear(); saveLooks(); hall.actor(2).do(pickOne(['cheer', 'wave', 'despair', 'bow']), 1.6); });
+document.querySelectorAll('#wearWho button').forEach((b, i) => b.addEventListener('click', () => { dressing.who = i; drawWear(); }));
 $('hall').addEventListener('click', () => { fee(); drawBook(); $('guide').value = prefs.guide; $('sound').value = prefs.sound; document.querySelectorAll('[data-food]').forEach(b => { b.disabled = !!foods[seat()] || riding; }); $('smoke').textContent = people[seat()].smoke ? '담배 끄기' : '담배 피우기'; $('hallBox').showModal(); });
 $('menuList').addEventListener('click', e => { const k = e.target.dataset.food; if (k) order(k); });
 $('smoke').addEventListener('click', toggleSmoke);
@@ -923,7 +967,7 @@ addEventListener('resize', size); size(); snd.enable(prefs.sound === 'on');
 const boot = data => {
   hall.setGame(prefs.game, newGame(prefs.game, 'solo').balls); people[0].x = -PX; people[0].yaw = 0; people[1].x = 0.4; people[1].y = PY + 0.1; people[1].yaw = -Math.PI / 2;
   $('load').remove(); const room = new URLSearchParams(location.search).get('room'); if (/^\d{5}$/.test(room || '')) prefs.mode = 'online';
-  if (data?.g) load(data); else showStart(); if (prefs.mode === 'online' && /^\d{5}$/.test(room || '')) { $('codeIn').value = room; $('netMsg').textContent = '초대받은 방입니다. 이름을 넣고 코드로 들어가기를 누르세요'; $('enter').classList.add('main'); } requestAnimationFrame(frame);
+  wearLooks(); if (data?.g) load(data); else showStart(); if (prefs.mode === 'online' && /^\d{5}$/.test(room || '')) { $('codeIn').value = room; $('netMsg').textContent = '초대받은 방입니다. 이름을 넣고 코드로 들어가기를 누르세요'; $('enter').classList.add('main'); } requestAnimationFrame(frame);
 };
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => g && g.mode !== 'online' && g.winner === null ? readSave() || {} : {});

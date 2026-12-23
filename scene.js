@@ -1,6 +1,7 @@
 // 3D 당구장. 물리 좌표 (x, y, z) 를 화면 좌표 (x, 바닥높이+z, -y) 로 옮겨 그린다.
 import { T, BED, pos, std, paint, mesh, box, rnd } from './kit.js';
 import { Person, makeCue, aimCue, UP } from './person.js';
+import { DEFAULT } from './looks.js';
 import { TABLES, HALF_L, HALF_W } from './physics.js';
 
 export { BED, pos };
@@ -308,12 +309,16 @@ export function createHall(canvas) {
   const second = new T.PointLight('#fff0d2', 7, 8, 1.7); second.position.set(0, 2, 3.6); scene.add(second);
   const wallL = new T.PointLight('#ffe9c4', 3.2, 5, 1.5); wallL.position.set(0, 2.2, -1.5); scene.add(wallL);
 
-  const people = [new Person({ shirt: '#e9e4d8', vest: '#23364f', pants: '#2b2a2e', hair: '#17110e' }), new Person({ shirt: '#b13a2a', pants: '#3d4654', hair: '#2a1a12', butt: '#5a1c18' })];
+  const plain = { shirt: '#e9e4d8', pants: '#2b2a2e', hair: '#17110e' }, looks = DEFAULT.map(v => [...v]), actors = [];
+  const people = looks.map(v => { const p = new Person(plain); p.dress(v); return p; });
   const boss = new Person({ shirt: '#7c8a5c', vest: '#5d4630', pants: '#444', hair: '#6d6964', noCue: true }); boss.x = 4.35; boss.y = -4.6; boss.yaw = Math.PI;
   const rider = new Person({ shirt: '#f4f2ea', pants: '#26374f', hair: '#c9291f', noCue: true, helmet: true, box: true }); rider.x = -3; rider.y = -6; rider.yaw = Math.PI / 2; rider.root.visible = false;
   // 리플레이에서 친 사람 대신 움직이는 배우. 처음 볼 때 만든다
-  const looks = [{ shirt: '#e9e4d8', vest: '#23364f', pants: '#2b2a2e', hair: '#17110e' }, { shirt: '#b13a2a', pants: '#3d4654', hair: '#2a1a12', butt: '#5a1c18' }], actors = [];
-  function actor(i) { if (!actors[i]) { actors[i] = new Person(looks[i]); scene.add(actors[i].root); } return actors[i]; }
+  function actor(i) { if (!actors[i]) { actors[i] = new Person(plain); scene.add(actors[i].root); } if (looks[i]) actors[i].dress(looks[i]); return actors[i]; }
+  function setLook(i, v) { looks[i] = v; people[i].dress(v); }
+  // 꾸미기 화면에 서 있는 사람. 2번 배우 자리를 쓴다
+  const spot = new T.SpotLight('#fff1da', 0, 6, 0.6, 0.8, 1.2); spot.position.set(1.7, 2.35, 0.9); spot.target.position.set(3.1, 0.9, -0.2); scene.add(spot, spot.target);
+  function model(v) { const p = actor(2); p.root.visible = !!v; spot.intensity = v ? 9 : 0; if (v) { p.x = 3.1; p.y = 0.2; p.dress(v); } return p; }
   people.forEach(p => scene.add(p.root)); scene.add(boss.root, rider.root);
   const board = new Board(); scene.add(board.group);
 
@@ -406,7 +411,7 @@ export function createHall(canvas) {
     if (room) { const d = new Date(), s = d.getSeconds(), m = d.getMinutes() + s / 60, [a, b, c] = room.userData.clock; a.rotation.z = -(d.getHours() % 12 + m / 60) * Math.PI / 6; b.rotation.z = -m * Math.PI / 30; c.rotation.z = -s * Math.PI / 30; }
   }
   return {
-    T, scene, camera, renderer, people, boss, rider, board, setGame, placeBalls, snap, unsnap, actor, sink, sinking: () => sinks.length > 0, puff, serve, eat, sticks, clearFood, resize, pickTable, screen, update,
+    T, scene, camera, renderer, people, boss, rider, board, setGame, placeBalls, snap, unsnap, actor, setLook, model, sink, sinking: () => sinks.length > 0, puff, serve, eat, sticks, clearFood, resize, pickTable, screen, update,
     ribbon: (i, pts, w) => ribbon(ribbons[i], pts, w), color: (i, c) => ribbons[i].material.color.set(c),
     ghost(p, r) { ghost.visible = !!p; if (p) { ghost.position.set(p[0], BED + 0.0016, -p[1]); ghost.scale.setScalar(r); } },
     mark(b, r) { mark.visible = !!b; if (b) { mark.position.set(b.x, BED + 0.0018, -b.y); mark.scale.setScalar(r); } },
