@@ -197,7 +197,7 @@ export class Person {
       const kn = act?.kind === 'knock' ? on * Math.max(0, Math.sin(k * 13)) * 0.09 : 0, foot = at(0.26 + sw * 0.3, kn + this.move * 0.06, 0.27), dir = V3(0, 1, 0).addScaledVector(f, -0.05).normalize(); aimCue(this.cue, foot.clone().addScaledVector(dir, CUE_LEN), dir); cueSet = true;
       want[1] = { bar: foot.clone().addScaledVector(dir, 1.08), axis: dir, along: f };
     } else set(1, at(0.03 + sw * 0.7, 0.8 + bob, 0.25), down.clone().addScaledVector(f, 0.25), out(1), 'rest');
-    if (!cueSet) this.cue.visible = false;
+    if (!cueSet || this.cueOff || this.near) this.cue.visible = false;
     // 몸짓
     if (!this.aim && act) {
       if (act.kind === 'cough' || act.kind === 'sneeze') set(0, mouth.clone().addScaledVector(gaze, 0.045).addScaledVector(UP, -0.02), UP.clone().addScaledVector(r, 0.5), gaze.clone(), 'fist');
@@ -218,7 +218,9 @@ export class Person {
       set(0, hold.clone().addScaledVector(fw, -0.066).addScaledVector(back, 0.004), fw, back, 'cig'); this.putCig(hold.clone().addScaledVector(cigDir, -0.024), cigDir);
       this.ember.scale.setScalar(m > 0.95 ? 1.7 : 1); if (d > 2.5 && d < 3.6) this.puffAt = { at: mouth, dir: gaze.clone().addScaledVector(UP, 0.12) };
     } else if (this.smoke && !this.aim) this.putCig(mouth, gaze.clone().addScaledVector(down, 0.35));
-    this.cig.visible = this.smoke;
+    this.cig.visible = this.smoke && !(this.first && this.aim); // 조준할 때 내 담배는 화면에 띄우지 않는다
+    // 내 시점에서는 받친 팔이 화면 아래로 빠지게 해서 공을 가리지 않는다
+    if (this.first && this.aim) { const st = sat((this.aim.theta - 0.25) / 0.5); sh[0] = want[0].p.clone().addScaledVector(f, -0.47).addScaledVector(r, -0.2 - st * 0.12).addScaledVector(UP, 0.12 + st * 0.12); hint[0] = r.clone().multiplyScalar(-1).addScaledVector(UP, -0.4); }
     this.arms.forEach((a, i) => {
       const w = want[i], h = a.hand; let c;
       if (w.bar) { h.hold(w.bar, w.axis, w.along); c = h.g.position.clone(); } else { h.pose(w.pose); h.place(w.p, w.fwd, w.up); c = w.p.clone(); }
@@ -231,13 +233,26 @@ export class Person {
     });
   }
   putCig(p, dir) { this.cig.position.copy(p); this.cig.quaternion.setFromUnitVectors(UP, dir.clone().normalize()); }
-  // 내 시점일 때는 팔과 손에 든 것만 보이게 한다
+  // 몸이 공을 가릴 때 비쳐 보이게 한다. 큐는 그대로 둔다
+  fade(want, dt) {
+    if (!this.mats) { this.mats = new Set(); const cue = new Set(); this.cue.traverse(o => cue.add(o)); this.root.traverse(o => { if (o.material && !cue.has(o)) this.mats.add(o.material); }); this.alpha = 1; }
+    if (this.alpha === want) return;
+    this.alpha += (want - this.alpha) * Math.min(1, dt * 12); if (Math.abs(this.alpha - want) < 0.02) this.alpha = want;
+    for (const m of this.mats) { const t = this.alpha < 1; if (m.transparent !== t) { m.transparent = t; m.depthWrite = !t; m.needsUpdate = true; } m.opacity = this.alpha; }
+  }
+  // 몸이 차지하는 자리를 굵은 선 몇 개로 나타낸다
+  bones(limbs) {
+    const out = limbs === 'arms' ? [] : [[V3(this.x, 0.1, -this.y), this.hipM.position, 0.17], [this.hipM.position, this.headPos, 0.2]];
+    if (limbs) for (const a of this.arms) if (a.low.visible) out.push([a.wr.position, a.el.position, 0.05], [a.el.position, a.sh.position, 0.075]);
+    return out;
+  }
+  // 내 시점일 때는 팔과 손에 든 것만 보이게 한다. stand 는 서서 담배나 초크를 들 때
   show(kind) {
-    this.first = kind === 'arms';
+    this.first = kind === 'arms' || kind === 'stand'; const stand = kind === 'stand'; if (stand) kind = 'arms';
     this.root.visible = kind !== 'none'; const full = kind === 'full', arms = full || kind === 'arms';
     for (const m of [this.torso, this.collar, this.neck, this.head]) m.visible = full; for (const m of [this.hipM, this.belt]) m.visible = full;
     const sit = this.sit > 0.5; this.legs.forEach(l => { l.up.visible = l.low.visible = l.knee.visible = l.shoe.visible = full || (sit && arms); });
-    this.arms.forEach((a, i) => { a.sh.visible = full; a.up.visible = a.cuff.visible = full || (arms && !(this.aim && i === 1)); const hide = kind === 'arms' && i === 1 && this.aim?.theta > 0.45; a.hand.g.visible = arms; a.el.visible = a.low.visible = a.wr.visible = arms && !hide; });
-    if (!full && this.aim && this.smoke) this.cig.visible = false; if (!arms) this.cue.visible = false;
+    this.arms.forEach((a, i) => { a.sh.visible = full; const hide = kind === 'arms' && i === 1 && (this.aim?.theta > 0.45 || (stand && this.act?.kind !== 'chalk')); a.up.visible = a.cuff.visible = full || (arms && !stand && !(this.aim && i === 1)); a.hand.g.visible = arms && !(stand && hide); a.el.visible = a.low.visible = a.wr.visible = arms && !hide; });
+    if (!arms || (stand && this.act?.kind !== 'chalk')) this.cueOff = true; else this.cueOff = false;
   }
 }

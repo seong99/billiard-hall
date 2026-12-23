@@ -7,20 +7,20 @@
 <meta name="description" content="3D 당구장에서 치는 4구와 포켓볼. 로그인 없이 바로 친구와 온라인으로 칠 수 있습니다.">
 <meta property="og:title" content="우리동네 당구장">
 <meta property="og:description" content="당구 한 판 하자. 누르면 바로 시작합니다.">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Gothic+A1:wght@500;700&display=swap">
 <style>
 :root{color-scheme:dark;--bg:#1d120c;--panel:#2b1a11;--line:#6b4630;--ink:#fbf0df;--soft:#dcc3a8;--pick:#f0701c}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{height:100%;margin:0;overflow:hidden;background:var(--bg)}
-body{color:var(--ink);font:500 16px/1.4 "Gothic A1","Malgun Gothic",sans-serif;-webkit-user-select:none;user-select:none;overscroll-behavior:none}
+body{color:var(--ink);font:500 16px/1.4 "Gothic A1","Malgun Gothic",sans-serif;-webkit-user-select:none;user-select:none;overscroll-behavior:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 #view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
 button,select,input{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:6px;min-height:44px;padding:0 13px;touch-action:manipulation}
 button{cursor:pointer}button:hover{border-color:var(--soft)}button:disabled{opacity:.42;cursor:default}
 button.main{background:#b7430c;border-color:#e98042;font-weight:700}
 :focus-visible{outline:3px solid #ffc98a;outline-offset:2px}
-.play{position:fixed;inset:0;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between}
+.play{position:fixed;inset:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);pointer-events:none;display:flex;flex-direction:column;justify-content:space-between}
 .play>*{pointer-events:none}.play button,.play #power,.play #tip,.play #lift,.play #stick{pointer-events:auto}
 #top{display:flex;align-items:flex-start;gap:8px;padding:8px 10px}
 #score{background:#5a3319;border:3px solid #7a4824;border-radius:5px;display:block;width:min(560px,58vw);height:auto}
@@ -28,6 +28,7 @@ button.main{background:#b7430c;border-color:#e98042;font-weight:700}
 #msg{justify-self:center;margin:0 12px;padding:7px 14px;background:#1d120ce0;border-radius:6px;font-weight:700;text-align:center;max-width:640px}
 #msg:empty{display:none}
 #low{display:grid;gap:8px;padding:0 10px 12px;width:100%;max-width:980px;margin:0 auto}
+#chatList{position:absolute;right:10px;top:calc(62px + env(safe-area-inset-top));width:min(330px,calc(100% - 20px));display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;z-index:2}#chatList button{background:#4a2c17}
 #genList{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}#genList button{background:#4a2c17}.say.boss{background:#ffe9b0}.say.boss::after{border-top-color:#ffe9b0}
 #acts{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
 #stroke{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;gap:10px;align-items:center;background:#1d120cd0;border-radius:8px;padding:8px 10px}
@@ -56,12 +57,19 @@ fieldset{border:0;padding:0;margin:0 0 14px}legend{padding:0 0 6px;font-weight:7
 #code{font:400 54px/1.1 "Do Hyeon",sans-serif;letter-spacing:.08em;margin:4px 0 10px;user-select:text;-webkit-user-select:text}
 dialog li{margin-bottom:7px}dialog ol{padding-left:22px;margin:0 0 14px}dialog p{margin:0 0 12px}
 #load{position:fixed;inset:0;display:grid;place-content:center;gap:12px;background:var(--bg);z-index:5;text-align:center}
+@media(max-width:760px),(max-height:520px){.say{font-size:14px;padding:5px 9px;max-width:200px}}
 @media(max-width:760px){
  #top{flex-direction:column;gap:6px;padding:6px}#score{width:100%}#tools{margin:0;justify-content:flex-start}#tools button{min-height:44px;padding:0 10px}
  #stroke{grid-template-columns:auto auto minmax(0,1fr);gap:8px;padding:8px}#power{grid-column:1/-1;grid-row:2}#low{padding:0 6px 8px}.nudge{justify-content:flex-end}#acts button{padding:0 10px}
  #tip{width:64px;height:64px}#lift{width:78px;height:64px}#stick{bottom:70px}h1{font-size:36px}dialog{padding:16px}
 }
-@media(max-height:520px){#stroke{padding:4px 8px}#tip{width:58px;height:58px}#lift{width:70px;height:58px}#power{height:46px}#score{width:44vw}}
+@media(max-width:760px) and (min-height:521px){#chatList{left:6px;right:auto;top:calc(116px + env(safe-area-inset-top));justify-content:flex-start}#play:has(#stroke:not([hidden])) #acts{justify-content:flex-end}}
+@media(max-height:520px){
+ #top{flex-direction:row;padding:6px}#score{width:40vw}#tools{margin-left:auto;flex-wrap:nowrap;gap:5px}#tools button{padding:0 9px}
+ #stroke{grid-template-columns:auto auto minmax(0,1fr) auto;padding:4px 8px}#power{grid-column:auto;grid-row:auto;height:52px}#tip{width:58px;height:58px}#lift{width:70px;height:58px}#low{gap:5px;padding:0 6px 6px;max-width:none}
+ #play:has(#stroke:not([hidden])) #acts{justify-content:flex-end}#stick{bottom:14px;left:calc(14px + env(safe-area-inset-left))}
+ dialog{padding:12px 16px;max-width:680px}h1{font-size:28px;margin-bottom:8px}fieldset{margin-bottom:8px}.row{margin-bottom:8px}#start legend{padding-bottom:3px}#start .pick span{min-height:40px}
+}
 </style>
 </head>
 <body>
@@ -69,8 +77,9 @@ dialog li{margin-bottom:7px}dialog ol{padding-left:22px;margin:0 0 14px}dialog p
 <div class="play" id="play" hidden>
   <div id="top">
     <canvas id="score" role="img" aria-label="점수판"></canvas>
-    <div id="tools"><button id="cam">위에서 보기</button><button id="hall">당구장</button><button id="menuBtn">메뉴</button></div>
+    <div id="tools"><button id="cam">위에서 보기</button><button id="chat">한마디</button><button id="hall">당구장</button><button id="menuBtn">메뉴</button></div>
   </div>
+  <div id="chatList" hidden></div>
   <div id="stick" hidden aria-hidden="true"><i></i></div>
   <div id="low">
     <p id="msg" aria-live="polite"></p>

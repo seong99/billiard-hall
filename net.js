@@ -78,6 +78,7 @@ export class Online {
         shot: p.shot && Number.isInteger(p.shot.n) ? { n: p.shot.n, plan: openPlan(p.shot.plan), x: num(p.shot.x, -2, 2), y: num(p.shot.y, -1, 1) } : null,
         st: p.st && Number.isInteger(p.st.n) ? { n: p.st.n, g: openGame(p.st.g), note: text(p.st.note, 90) } : null,
         gen: p.gen && Number.isInteger(p.gen.id) ? { id: p.gen.id, kind: int(p.gen.kind, 0, 5) || 0, line: int(p.gen.line, 0, 99) || 0 } : null,
+        chat: p.chat && Number.isInteger(p.chat.id) ? { id: p.chat.id, line: int(p.chat.line, 0, 99) || 0 } : null,
         again: Number.isInteger(p.again) ? p.again : 0,
       });
     } else if (was) this.on.leave();

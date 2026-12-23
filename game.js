@@ -5,7 +5,7 @@ import { plan as think, spoil, aiPlace } from './ai.js';
 import { createHall, EDGE, BED, MENU, pos, seatAt } from './scene.js';
 import { Online, makeCode, packGame } from './net.js';
 import * as snd from './sound.js';
-import { TALK, CALLS, SAY } from './lines.js';
+import { TALK, CALLS, SAY, CHAT, ANSWER } from './lines.js';
 
 const $ = id => document.getElementById(id);
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -307,11 +307,20 @@ function gensei(kind) {
   ui();
 }
 
+// ---------- 한마디 ----------
+let chatAt = 0;
+function chat(k) {
+  $('chatList').hidden = true; const now = performance.now(); if (now < chatAt || !g) return; chatAt = now + 1200;
+  bubble(seat(), CHAT[k]); snd.play('talk');
+  if (g.mode === 'online') net.send({ chat: { id: Date.now(), line: k } });
+  else { const id = token; setTimeout(() => { if (g?.mode === 'ai' && id === token) bubble(1, pickOne(ANSWER[k])); }, 1300); }
+}
+
 // ---------- 말풍선 ----------
 const bubbles = [null, null, null, null], cast = [...people, boss, rider];
 function bubble(i, text) {
   if (!cast[i].root.visible && i !== seat() && i !== 2) return; bubbles[i]?.el.remove();
-  const el = document.createElement('div'); el.className = 'say'; el.textContent = text; document.body.append(el);
+  const el = document.createElement('div'); el.className = 'say'; el.textContent = text; el.style.transform = 'translate(-999px,0)'; document.body.append(el);
   bubbles[i] = { el, until: performance.now() + 2000 + text.length * 70 };
 }
 function placeBubbles(now) {
@@ -320,7 +329,7 @@ function placeBubbles(now) {
     if (now > b.until) { b.el.remove(); bubbles[i] = null; return; }
     const w = innerWidth, own = view === 'me' && i === seat();
     let s = own ? { x: w / 2, y: innerHeight * 0.5 } : hall.screen(cast[i].headPos.clone().add(new T.Vector3(0, 0.22, 0)));
-    if (!own && (!s.seen || s.x < -60 || s.x > w + 60)) s = { x: s.seen === (s.x > w / 2) ? w : 0, y: innerHeight * 0.32 }; // 등 뒤나 옆에 있는 사람
+    if (!own && (!s.seen || s.x < -60 || s.x > w + 60)) s = { x: s.seen === (s.x > w / 2) ? w : 0, y: innerHeight * 0.2 }; // 등 뒤나 옆에 있는 사람
     b.el.classList.toggle('boss', i === 2);
     b.el.style.transform = `translate(${clamp(s.x - b.el.offsetWidth / 2, 8, w - b.el.offsetWidth - 8)}px,${clamp(s.y - b.el.offsetHeight - 8, 110, innerHeight - 260)}px)`;
   });
@@ -360,6 +369,7 @@ function ui() {
   const act = canAct(), aim = phase === 'aim';
   if (!gen0()) $('genList').hidden = true; $('stance').hidden = !act || aim || phase === 'goto'; $('stand').hidden = !(act && aim); $('stroke').hidden = !(act && (aim || phase === 'goto'));
   $('chalk').hidden = !act || chalk[g.turn] > 0.95; $('undo').hidden = g.mode !== 'solo' || !history.length || !(act || phase === 'over');
+  $('chat').hidden = !(g.mode === 'ai' || (g.mode === 'online' && !!net?.other)); if ($('chat').hidden) $('chatList').hidden = true;
   const gen = gen0();
   $('gen').hidden = !gen; $('gen').disabled = genLeft <= 0; $('gen').textContent = g.mode === 'two' ? `${names[1 - g.turn]} 겐세이` : '겐세이 넣기';
   const me = people[seat()], dish = foods[seat()], free = ['walk', 'ai', 'wait', 'roll', 'sync'].includes(phase) && g.winner === null;
@@ -415,14 +425,15 @@ function drawGuide() {
 }
 
 // ---------- 카메라 ----------
-const eye = new T.Vector3(0, 1.7, 3), at = new T.Vector3(0, 0.8, 0); let snap = true, lifted = 0;
+const eye = new T.Vector3(0, 1.7, 3), at = new T.Vector3(0, 0.8, 0); let snap = true, lifted = 0, lowH = 200;
 function moveCamera(dt) {
   const W = innerWidth, H = innerHeight, tall = W < H; let e, l;
   camera.up.set(0, 1, 0);
   let fov = tall ? 74 : 56;
   if (view === 'top' && g) {
-    fov = 40; const v = Math.tan(fov * Math.PI / 360), a = W / H, w = tall ? 1.85 : 3.05, h = tall ? 3.05 : 1.85, room = tall ? 0.62 : 0.66, d = Math.max(w / 2 / (v * a), h / 2 / v / room);
-    const shift = tall ? d * v * 0.02 : d * v * 0.1; camera.up.set(tall ? 1 : 0, 0, tall ? 0 : -1); e = new T.Vector3(tall ? -shift : 0, BED + d, tall ? 0 : shift); l = e.clone().setY(0);
+    fov = 40; const v = Math.tan(fov * Math.PI / 360), a = W / H, w = tall ? 1.8 : 3.02, h = tall ? 3.02 : 1.8, up = $('top').offsetHeight, free = Math.max(H * 0.4, H - up - lowH - 12), d = Math.max(w / 2 / (v * a), h / 2 / v / (free / H));
+    const shift = -(up + 6 + free / 2 - H / 2) / H * 2 * d * v; // 위아래 단추 사이 빈자리에 당구대를 맞춘다
+    camera.up.set(tall ? 1 : 0, 0, tall ? 0 : -1); e = new T.Vector3(tall ? -shift : 0, BED + d, tall ? 0 : shift); l = e.clone().setY(0);
     eye.copy(e); at.copy(l);
   } else if (g) {
     const me = people[seat()];
@@ -452,8 +463,29 @@ function moveCamera(dt) {
   camera.lookAt(at);
 }
 
+// ---------- 몸이 공을 가리지 않게 ----------
+const segGap = (p, a, b) => { const d = b.clone().sub(a), k = clamp(p.clone().sub(a).dot(d) / Math.max(1e-6, d.lengthSq()), 0, 1); return p.distanceTo(a.clone().addScaledVector(d, k)); };
+function blocks(bones, list) {
+  const c = camera.position, q = new T.Vector3();
+  return list.some(b => { const far = c.distanceTo(b); for (let t = 0.1; t < far - 0.12; t += 0.12) { q.copy(b).sub(c).multiplyScalar(t / far).add(c); if (bones.some(o => segGap(q, o[0], o[1]) < o[2])) return true; } return false; });
+}
+let seeAt = 0; const seeWant = new Map();
+function seeThrough(dt) {
+  const now = performance.now(), s = seat();
+  if (now > seeAt) { // 매 장면 다 재지 않고 1초에 열 번쯤만 잰다
+    seeAt = now + 90; const list = g.balls.filter(b => b.on).map(b => pos(b.x, b.y, b.z));
+    cast.forEach((p, i) => {
+      if (!p.root.visible) { p.near = false; seeWant.set(p, 1); return; }
+      const own = i === s && view === 'me', near = !own && view === 'me' && Math.hypot(p.x - camera.position.x, -p.y - camera.position.z) < 0.75;
+      const hides = p.sitting && own ? false : blocks(p.bones(own ? 'arms' : view === 'top'), list);
+      p.near = near; seeWant.set(p, near ? 0.12 : hides ? (own ? 0.3 : 0.2) : 1);
+    });
+  }
+  cast.forEach(p => p.fade(seeWant.get(p) ?? 1, dt));
+}
+
 // ---------- 매 장면 ----------
-const keys = new Set(), stick = { x: 0, y: 0 }; let rawDt = 0, before = performance.now(), poseAt = 0, charge = false, slowSum = 0, slowN = 0;
+const keys = new Set(), stick = { x: 0, y: 0 }; let seenChat = null, rawDt = 0, before = performance.now(), poseAt = 0, charge = false, slowSum = 0, slowN = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   rawDt = clamp((now - before) / 1000, 0, 0.6); const dt = Math.min(rawDt, 0.1); before = now;
@@ -488,7 +520,8 @@ function frame(now) {
     hall.mark(canAct() && phase !== 'aim' ? cueBall(g) : null, table(g).R);
   }
   moveCamera(dt);
-  if (g) { const s = seat(); people.forEach((p, i) => p.show(g.mode === 'solo' && i === 1 ? 'none' : g.mode === 'online' && i !== s && !net.other ? 'none' : view === 'me' && i === s ? (p.aim ? (p.lean > 0.6 ? 'arms' : 'none') : p.sitting || (!walks[i] && Math.abs(turnTo(look.yaw, p.yaw)) < 0.5 && p.lean < 0.1) ? 'arms' : 'none') : 'full')); }
+  if (g) { const s = seat(); people.forEach((p, i) => p.show(g.mode === 'solo' && i === 1 ? 'none' : g.mode === 'online' && i !== s && !net.other ? 'none' : view === 'me' && i === s ? (p.aim ? (p.lean > 0.6 ? 'arms' : 'none') : p.sitting ? 'arms' : !walks[i] && p.move < 0.3 && p.lean < 0.1 && Math.abs(turnTo(look.yaw, p.yaw)) < 0.5 && (p.act?.kind === 'chalk' || (p.smoke && !p.act)) ? 'stand' : 'none') : 'full')); }
+  if (g) seeThrough(dt);
   if (hall.board.live) drawScore();
   hall.update(dt); placeBubbles(now); hall.render();
 }
@@ -632,9 +665,10 @@ const netOn = {
       release(d.shot.plan, 0.05 + d.shot.plan.V * 0.035);
     }
     if (d.gen && d.gen.id !== seenGen) { const first = seenGen === -1 && phase !== 'aim'; seenGen = d.gen.id; if (!first) { doGen(o, d.gen.kind, d.gen.line); if (phase === 'aim') disturb(0.012); } }
+    if (seenChat === null) seenChat = d.chat?.id || 0; else if (d.chat && d.chat.id !== seenChat) { seenChat = d.chat.id; bubble(o, CHAT[d.chat.line % CHAT.length]); snd.play('talk'); }
     if (net.host && d.again > seenAgain) { seenAgain = d.again; if (g.winner !== null) startOnline(d.who); }
   },
-  leave() { if (!g || g.mode !== 'online') return; if (phase !== 'roll' && phase !== 'stroke') { phase = g.winner === null ? 'wait' : phase; people[net.seat].aim = null; ui(); } say('상대가 나갔습니다. 같은 코드로 다시 들어오면 이어집니다'); },
+  leave() { seenChat = null; if (!g || g.mode !== 'online') return; if (phase !== 'roll' && phase !== 'stroke') { phase = g.winner === null ? 'wait' : phase; people[net.seat].aim = null; ui(); } say('상대가 나갔습니다. 같은 코드로 다시 들어오면 이어집니다'); },
   full() { closeNet(); $('netMsg').textContent = '이미 두 명이 치고 있는 방입니다'; },
   lost() { if (net) { say('연결이 끊어졌습니다'); $('netMsg').textContent = '연결이 끊어졌습니다'; } },
 };
@@ -643,7 +677,7 @@ function startOnline(who) {
   g = newGame(prefs.game, 'online', [prefs.h0, who.handi], starter); netN++; bill = { start: Date.now(), food: 0 };
   net.send({ st: { n: netN, g: packGame(g), note: '' }, shot: null }); begin(); nextTurn();
 }
-function closeNet() { net?.close(); net = null; netN = 0; seenShot = -1; seenGen = -1; pendingState = null; seenAgain = 0; }
+function closeNet() { net?.close(); net = null; netN = 0; seenShot = -1; seenGen = -1; pendingState = null; seenAgain = 0; seenChat = null; }
 async function openRoom(host) {
   const code = host ? makeCode() : $('codeIn').value.trim();
   if (!host && !/^\d{5}$/.test(code)) { $('netMsg').textContent = '숫자 5자리를 넣어 주세요'; return; }
@@ -661,6 +695,8 @@ async function openRoom(host) {
 
 // ---------- 시작 화면 ----------
 for (const id of ['h0', 'h1']) $(id).innerHTML = [3, 5, 8, 10, 12, 15, 20, 25, 30, 40, 50].map(n => `<option value="${n}">${n * 10} (${n}개)</option>`).join('');
+$('chatList').innerHTML = CHAT.map((n, i) => `<button data-chat="${i}">${n}</button>`).join('');
+$('chat').addEventListener('click', () => { $('chatList').hidden = !$('chatList').hidden; }); $('chatList').addEventListener('click', e => { const k = e.target.dataset.chat; if (k) chat(+k); });
 $('genList').innerHTML = GEN.map((n, i) => `<button data-gen="${i}">${n}</button>`).join('');
 $('menuList').innerHTML = Object.entries(MENU).map(([k, m]) => `<button data-food="${k}">${m.name} ${m.price.toLocaleString('ko-KR')}원</button>`).join('');
 const radio = n => document.querySelector(`input[name=${n}]:checked`).value;
@@ -728,21 +764,23 @@ $('cam').addEventListener('click', () => { view = view === 'me' ? 'top' : 'me'; 
 const cv = $('view'); let drag = null;
 const ballAt = (x, y, r, only) => { let best = null, d = r; for (const b of g.balls) { if (!b.on || (only !== undefined && b.id !== only)) continue; const s = hall.screen(pos(b.x, b.y, b.z)), q = Math.hypot(s.x - x, s.y - y); if (s.seen && q < d) { d = q; best = b; } } return best; };
 const aimAt = (x, y) => { const c = cueBall(g); if (Math.hypot(x - c.x, y - c.y) > 0.02) return Math.atan2(y - c.y, x - c.x); return null; };
+document.addEventListener('gesturestart', e => e.preventDefault());
 cv.addEventListener('pointerdown', e => {
-  snd.wake(); if (!g) return; cv.focus({ preventScroll: true }); cv.setPointerCapture(e.pointerId);
+  snd.wake(); $('chatList').hidden = true; if (!g || (drag && !e.isPrimary)) return; cv.focus({ preventScroll: true }); cv.setPointerCapture(e.pointerId);
   drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, moved: false, kind: 'look' };
   if (canAct() && g.inHand && ballAt(e.clientX, e.clientY, 36, 0)) drag.kind = 'cue'; else if (view === 'top') drag.kind = 'top';
 });
 cv.addEventListener('pointermove', e => {
-  if (!drag || !g) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
+  if (!drag || !g || !e.isPrimary) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
   if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) > 7) drag.moved = true; if (!drag.moved) return;
   if (drag.kind === 'cue') { if (!canAct()) return; const p = hall.pickTable(e.clientX, e.clientY, table(g).R); if (p) { Object.assign(cueBall(g), placeNear(table(g), g.balls, 0, p.x, p.y, g.isBreak ? HEAD_LINE : undefined)); if (g.isBreak) A.phi = nearestPhi(); } }
   else if (drag.kind === 'top') { if (!canAct()) return; const p = hall.pickTable(e.clientX, e.clientY), a = p && aimAt(p.x, p.y); if (a !== null) { if (phase === 'aim') A.phi = a; else if (phase === 'walk') takeStance(a); } }
-  else if (phase === 'aim' && canAct()) { A.phi -= dx * 0.0016 * (e.shiftKey ? 0.2 : 1); A.head = clamp(A.head + dy * 0.0035, 0, 1); }
+  else if (phase === 'aim' && canAct()) { A.phi -= dx * 0.0016 * (e.shiftKey ? 0.2 : e.pointerType === 'touch' ? clamp(Math.abs(dx) / 5, 0.25, 1) : 1); // 손가락은 천천히 끌수록 조금씩 돈다
+    A.head = clamp(A.head + dy * 0.0035, 0, 1); }
   else { look.goal = null; look.hand = true; look.yaw -= dx * 0.0042; look.pitch = clamp(look.pitch - dy * 0.0036, -1.35, 0.7); }
 });
 const lift = e => {
-  const d = drag; drag = null; if (!d || !g || d.moved || e.type === 'pointercancel' || !canAct()) return;
+  if (!e.isPrimary) return; const d = drag; drag = null; if (!d || !g || d.moved || e.type === 'pointercancel' || !canAct()) return;
   const b = ballAt(e.clientX, e.clientY, 30), p = b && b.id !== cueId(g) ? b : hall.pickTable(e.clientX, e.clientY);
   if (p && Math.abs(p.x) < HALF_L + 0.05 && Math.abs(p.y) < HALF_W + 0.05) { const a = aimAt(p.x, p.y); if (a !== null) takeStance(a); }
 };
@@ -756,7 +794,12 @@ const hold = (el, down, move, up) => {
   el.addEventListener('pointerup', () => { if (on) { on = false; up?.(true); } }); el.addEventListener('pointercancel', () => { if (on) { on = false; up?.(false); } });
 };
 const frac = (el, e) => { const r = el.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, r]; };
-hold($('power'), () => phase === 'aim' && mine(), e => { const [, , r] = frac($('power'), e); setPower((e.clientX - r.left - 14) / (r.width - 28)); }, ok => ok ? shoot() : setPower(0));
+// 살짝 건드린 것만으로는 치지 않는다. 막대에서 위아래로 멀리 벗어나 놓으면 취소
+let pull = null;
+hold($('power'), e => { if (phase !== 'aim' || !mine()) return false; pull = { x: e.clientX, far: false, off: false }; }, e => {
+  const [, , r] = frac($('power'), e); if (Math.abs(e.clientX - pull.x) > 8) pull.far = true; pull.off = e.clientY < r.top - 70 || e.clientY > r.bottom + 70;
+  setPower((e.clientX - r.left - 14) / (r.width - 28)); if (pull.off) $('plabel').textContent = '놓으면 취소합니다';
+}, ok => { if (ok && pull.far && !pull.off) shoot(); else setPower(0); });
 hold($('tip'), () => canAct(), e => { const [x, y] = frac($('tip'), e); let a = x * 2 - 1, b = 1 - y * 2; const d = Math.hypot(a, b); if (d < 0.07) a = b = 0; if (d > 0.62) { a *= 0.62 / d; b *= 0.62 / d; } A.a = a; A.b = b; drawTip(); drawLift(); });
 hold($('lift'), () => canAct(), e => { const [x, y, r] = frac($('lift'), e); A.lift = clamp(Math.atan2((0.8 - y) * r.height, Math.max(4, (x - 0.22) * r.width)), 0, 1.45); drawLift(); });
 hold($('stick'), () => true, e => { const [x, y] = frac($('stick'), e); let a = x * 2 - 1, b = y * 2 - 1; const d = Math.max(1, Math.hypot(a, b)); stick.x = a / d; stick.y = b / d; $('stick').firstElementChild.style.transform = `translate(${stick.x * 34}px,${stick.y * 34}px)`; }, () => { stick.x = stick.y = 0; $('stick').firstElementChild.style.transform = ''; });
@@ -779,6 +822,7 @@ addEventListener('blur', () => { keys.clear(); if (charge) { charge = false; set
 // 온라인 상대는 받은 자리로 부드럽게 옮긴다
 setInterval(() => { if (g?.mode !== 'online' || !net) return; const p = people[1 - net.seat], q = p.goal; if (!q || hit?.man === p) return; if (p.sitting) return; const k = 0.22; moveBody(p, lerp(p.x, q.x, k), lerp(p.y, q.y, k), 0.033); p.yaw += turnTo(p.yaw, q.yaw) * k; }, 33);
 
+new ResizeObserver(() => { lowH = $('low').offsetHeight; }).observe($('low'));
 const size = () => { hall.resize(innerWidth, innerHeight); if (g) ui(); };
 addEventListener('resize', size); size(); snd.enable(prefs.sound === 'on');
 const boot = data => {
